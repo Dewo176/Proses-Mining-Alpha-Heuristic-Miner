@@ -7,7 +7,7 @@ antara menjadi `Step` yang bisa dibaca pengguna.
 from collections import Counter, deque
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from itertools import product
+from itertools import combinations, product
 from time import perf_counter
 
 from app.core.aliases import alias_key, build_aliases
@@ -29,7 +29,12 @@ MAX_PAIRS = 5_000
 
 MAX_REJECTED_EXAMPLES = 50
 MAX_DISPLAY_ITEMS = 100  # batas baris/anggota yang ditampilkan per blok
-NOISE_RATIO = 0.05
+
+# Pasangan || ditandai kemungkinan noise bila salah satu syarat ini terpenuhi.
+NOISE_RATIO = 0.05  # arah jarang dibanding arah sebaliknya
+RARE_PAIR_RATIO = 0.01  # total kedua arah dibanding jumlah case
+LOPSIDED = f"salah satu arah < {NOISE_RATIO:.0%} dari arah sebaliknya"
+BOTH_RARE = f"total kedua arah < {RARE_PAIR_RATIO:.0%} dari jumlah case"
 
 CAUSAL, REVERSE, PARALLEL, UNRELATED = "→", "←", "||", "#"
 RELATION_STYLES = {
@@ -733,29 +738,30 @@ def _diagnostics_step(
 
     noisy = _noisy_parallel_pairs(facts, footprint)
     if noisy:
-        listing = ", ".join(
-            _limited(f"{a} {PARALLEL} {b}" for a, b, _, _ in noisy)
-        )
+        groups = []
+        for reason in (LOPSIDED, BOTH_RARE):
+            pairs = [f"{p.a} {PARALLEL} {p.b}" for p in noisy if reason in p.reasons]
+            if pairs:
+                groups.append(f"{', '.join(_limited(pairs))} ({reason})")
         warnings.append(
-            f"Kemungkinan besar noise: {listing}. Pasangan ini dianggap paralel "
-            "padahal salah satu arahnya sangat jarang (kurang dari "
-            f"{NOISE_RATIO:.0%} dari arah sebaliknya). Alpha Miner tidak melihat "
-            "frekuensi, jadi segelintir case dengan urutan tertukar sudah cukup "
-            "untuk menghapus hubungan → dan place-nya dari model. Bandingkan dengan "
-            "Heuristic Miner yang bisa menyaringnya."
+            f"Kemungkinan noise: {'; '.join(groups)}. Pasangan ini dianggap paralel "
+            "karena Alpha Miner tidak melihat frekuensi: segelintir case dengan "
+            "urutan tertukar sudah cukup untuk menghapus hubungan → dan place-nya "
+            "dari model. Bandingkan dengan Heuristic Miner yang bisa menyaringnya."
         )
         blocks.append(
             _table(
-                "Pasangan || yang kemungkinan besar noise",
-                ["Pasangan", "Arah dominan", "Arah jarang", "Rasio"],
+                "Pasangan || yang kemungkinan noise",
+                ["Pasangan", "Arah dominan", "Arah jarang", "Rasio", "Alasan"],
                 [
                     [
-                        f"{a} {PARALLEL} {b}",
-                        f"{a} > {b}: {common}",
-                        f"{b} > {a}: {rare}",
-                        _percent(rare, common),
+                        f"{p.a} {PARALLEL} {p.b}",
+                        f"{p.a} > {p.b}: {p.common}",
+                        f"{p.b} > {p.a}: {p.rare}",
+                        _percent(p.rare, p.common),
+                        "; ".join(p.reasons),
                     ]
-                    for a, b, common, rare in noisy
+                    for p in noisy
                 ],
             )
         )
@@ -779,15 +785,33 @@ def _diagnostics_step(
     return step, warnings
 
 
-def _noisy_parallel_pairs(
-    facts: LogFacts, footprint: Footprint
-) -> list[tuple[str, str, int, int]]:
-    """Pasangan || timpang sebagai (a, b, frekuensi a > b, frekuensi b > a)."""
+@dataclass(frozen=True)
+class NoisyPair:
+    a: str
+    b: str
+    common: int  # frekuensi a > b, arah yang lebih sering
+    rare: int  # frekuensi b > a
+    reasons: list[str]
+
+
+def _noisy_parallel_pairs(facts: LogFacts, footprint: Footprint) -> list[NoisyPair]:
+    """Pasangan || yang timpang, atau yang kedua arahnya sama-sama jarang."""
+    num_cases = sum(facts.starts.values())
     result = []
-    for (a, b), relation in footprint.items():
+    # combinations() melewati a || a, yang sudah dilaporkan sebagai self-loop.
+    for a, b in combinations(facts.activities, 2):
+        if footprint[a, b] != PARALLEL:
+            continue
+        if facts.follows[b, a] > facts.follows[a, b]:
+            a, b = b, a
         common, rare = facts.follows[a, b], facts.follows[b, a]
-        if relation == PARALLEL and rare < NOISE_RATIO * common:
-            result.append((a, b, common, rare))
+        reasons = []
+        if rare < NOISE_RATIO * common:
+            reasons.append(LOPSIDED)
+        if common + rare < RARE_PAIR_RATIO * num_cases:
+            reasons.append(BOTH_RARE)
+        if reasons:
+            result.append(NoisyPair(a, b, common, rare, reasons))
     return result
 
 

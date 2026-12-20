@@ -148,6 +148,7 @@ def test_noise_warning_only_for_lopsided_parallel_pairs():
     noisy = [w for w in mine_alpha(NOISY).warnings if "noise" in w]
     assert len(noisy) == 1
     assert "b || c" in noisy[0] and "c || b" not in noisy[0]
+    assert alpha.LOPSIDED in noisy[0] and alpha.BOTH_RARE not in noisy[0]
 
     balanced = mine_alpha([(tuple("abcd"), 100), (tuple("acbd"), 50)])
     assert balanced.warnings == []
@@ -156,6 +157,49 @@ def test_noise_warning_only_for_lopsided_parallel_pairs():
 def test_noise_threshold_is_exclusive():
     at_threshold = mine_alpha([(tuple("abcd"), 100), (tuple("acbd"), 5)])
     assert at_threshold.warnings == []
+
+
+def noise_rows(result: MinerResult) -> list[list]:
+    return [
+        row
+        for block in step(result, "diagnostics").blocks
+        if block.type == "table" and "noise" in block.caption
+        for row in block.rows
+    ]
+
+
+def test_noise_when_both_directions_are_rare():
+    # b > c 3 kali dan c > b 2 kali: seimbang, tetapi hanya 5 dari 1.000 case.
+    result = mine_alpha([(tuple("ad"), 995), (tuple("abcd"), 3), (tuple("acbd"), 2)])
+    b, c = (
+        next(t.alias for t in result.petri_net.transitions if t.label == name)
+        for name in "bc"
+    )
+    assert noise_rows(result) == [
+        [f"{b} || {c}", f"{b} > {c}: 3", f"{c} > {b}: 2", "66,67%", alpha.BOTH_RARE]
+    ]
+    warning = next(w for w in result.warnings if "noise" in w)
+    assert f"{b} || {c} ({alpha.BOTH_RARE})" in warning
+    assert alpha.LOPSIDED not in warning
+
+
+def test_both_rare_threshold_is_exclusive():
+    # Total kedua arah 10 dari 1.000 case = tepat 1%.
+    result = mine_alpha([(tuple("ad"), 990), (tuple("abcd"), 5), (tuple("acbd"), 5)])
+    assert noise_rows(result) == []
+
+
+def test_noise_can_have_both_reasons():
+    result = mine_alpha(
+        [(tuple("ad"), 9_960), (tuple("abcd"), 39), (tuple("acbd"), 1)]
+    )
+    assert noise_rows(result)[0][-1] == f"{alpha.LOPSIDED}; {alpha.BOTH_RARE}"
+
+
+def test_rare_self_loop_is_not_reported_as_noise_pair():
+    result = mine_alpha([(tuple("abc"), 999), (tuple("abbc"), 1)])
+    assert noise_rows(result) == []
+    assert any("Self-loop" in w for w in result.warnings)
 
 
 # --- Batas pengaman ----------------------------------------------------------------
@@ -306,7 +350,12 @@ def test_real_dataset_matches_pm4py(real_log):
 def test_real_dataset_reports_noise(real_log):
     result = mine_alpha(real_log.variants)
     assert result.aliases["a"] == "First Notification of Loss (FNOL)"
-    assert any("noise" in w for w in result.warnings)
+    reasons = {row[0]: row[-1] for row in noise_rows(result)}
+    assert reasons.pop("b || e") == alpha.BOTH_RARE
+    assert set(reasons) == {
+        "b || c", "b || d", "c || d", "c || e", "d || e", "d || f", "e || f",
+    }
+    assert set(reasons.values()) == {alpha.LOPSIDED}
 
 
 # --- Endpoint ------------------------------------------------------------------------
