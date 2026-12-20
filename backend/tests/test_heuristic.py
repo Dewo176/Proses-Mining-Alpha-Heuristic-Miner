@@ -58,6 +58,10 @@ def step(result, step_id):
     return next(s for s in result.steps if s.id == step_id)
 
 
+def messages(result) -> list[str]:
+    return [warning.message for warning in result.warnings]
+
+
 def selection(result) -> dict[tuple[str, str], list]:
     """Baris tabel seleksi arc, dengan kunci nama asli aktivitas."""
     rows = {}
@@ -103,8 +107,8 @@ def test_dependency_by_hand():
 
 
 def test_decimal_never_rounds_up_to_one():
-    assert decimal(29807 / 29808) == ">0,999"
-    assert decimal(-29807 / 29808) == "<-0,999"
+    assert decimal(29807 / 29808) == "≈1,000"
+    assert decimal(-29807 / 29808) == "≈-1,000"
     assert decimal(1.0) == "1,000"
 
 
@@ -192,13 +196,13 @@ def test_inconsistent_gateway_gives_warning():
     # b dan c bersebelahan (AND), tetapi keduanya XOR dengan d.
     variants = log(abce=10, acbe=10, ade=10)
     result = mine(variants)
-    assert any("tidak konsisten" in w for w in result.warnings)
+    assert any("tidak konsisten" in w for w in messages(result))
 
 
 def test_and_between_sequential_activities_gives_warning():
     # b hanya dilompati, tidak paralel dengan c.
     result = mine(log(abcd=20, acd=20))
-    assert any("AND padahal berurutan" in w for w in result.warnings)
+    assert any("AND padahal berurutan" in w for w in messages(result))
 
 
 def arc_values(result) -> dict[str, tuple]:
@@ -223,6 +227,26 @@ def test_arcs_carry_frequency_and_dependency():
     assert loop["p3->tau_b_b"] == loop["p3->tau_b_c"] == (10, 0.909)
 
 
+def test_place_names():
+    def labels(result):
+        return [p.label for p in result.petri_net.places]
+
+    assert labels(mine(SEQUENTIAL)) == ["source", "p(a→b)", "p(b→c)", "sink"]
+    assert "p(a→c)" in labels(mine(AND))
+    # Alias: a, b, d -> a, b, c dan aktivitas pilihan kedua -> d.
+    assert labels(mine(XOR)) == [
+        "source", "out(a)", "in(b)", "out(b)", "in(c)", "in(d)", "out(d)", "sink",
+    ]
+
+
+def test_only_the_noisy_branch_of_a_choice_is_marked():
+    result = mine(log(abd=1000, acd=20), min_frequency_pct=0)
+    (noise,) = [w for w in result.warnings if "noise" in w.message]
+    assert "tau_a_b" not in noise.related.transitions
+    assert noise.related.transitions == ["tau_a_d", "tau_d_c"]
+    assert "t_a->p1" not in noise.related.arcs
+
+
 # --- Seleksi arc --------------------------------------------------------------------
 
 def test_rejection_reasons():
@@ -230,7 +254,7 @@ def test_rejection_reasons():
     frequency, value, status, reason = selection(rejected)["a", "x"]
     assert (frequency, value, status) == (3, "0,750", "ditolak")
     assert "dependency_threshold" in reason and "min_frequency (21)" in reason
-    assert any("Aktivitas terputus:" in w and "(x)" in w for w in rejected.warnings)
+    assert any("Aktivitas terputus:" in w and "(x)" in w for w in messages(rejected))
 
     # a → c (dependency 30/31) kalah jauh dari a → b dan b → c.
     variants = log(abc=1000, ac=30)
@@ -245,7 +269,7 @@ def test_all_tasks_connected_forces_best_arcs():
     rows = selection(result)
     for link in (("a", "x"), ("x", "c")):
         assert rows[link][2] == "dipaksa (all-tasks-connected)"
-    assert any("dipaksa" in w for w in result.warnings)
+    assert any("dipaksa" in w for w in messages(result))
     assert result.stats["arcs_accepted"] == 2
     assert result.stats["arcs_forced"] == 2
 
@@ -254,18 +278,18 @@ def test_isolated_short_loop_is_connected():
     # b dan c saling terhubung, tetapi jalur dari a dan ke d terlalu jarang.
     result = mine(log(ad=1000, abcbcd=5), min_frequency_pct=0.6)
     assert {("a", "b"), ("c", "d")} <= graph_links(result)
-    assert not any("Aktivitas terputus:" in w for w in result.warnings)
+    assert not any("Aktivitas terputus:" in w for w in messages(result))
 
 
 def test_rare_start_activity_is_connected_to_source():
     result = mine(log(abc=1000, xabc=3))
-    assert any("Dijadikan aktivitas awal" in w for w in result.warnings)
-    assert not any("Aktivitas terputus:" in w for w in result.warnings)
+    assert any("Dijadikan aktivitas awal" in w for w in messages(result))
+    assert not any("Aktivitas terputus:" in w for w in messages(result))
 
 
 def test_too_many_activities_stops_with_warning():
     result = mine([(tuple(str(i) for i in range(101)), 1)])
-    assert "101 aktivitas" in result.warnings[0]
+    assert "101 aktivitas" in messages(result)[0]
     assert result.steps[-1].id == "stopped"
     assert result.stats["stopped_early"] is True
 
@@ -290,10 +314,15 @@ def check_format(result):
         "transitions": {t.id for t in net.transitions},
         "arcs": {a.id for a in net.arcs},
     }
-    for s in result.steps:
-        assert s.title and s.explanation
+    assert all(s.title and s.explanation for s in result.steps)
+    for w in result.warnings:
+        assert w.related.places or w.related.transitions or w.related.arcs
+    highlights = [s.highlight for s in result.steps]
+    for highlight in highlights + [w.related for w in result.warnings]:
         for kind, ids in known.items():
-            assert set(getattr(s.highlight, kind)) <= ids
+            assert set(getattr(highlight, kind)) <= ids
+    labels = [p.label for p in net.places]
+    assert len(set(labels)) == len(labels)
 
 
 @pytest.mark.parametrize(
@@ -321,7 +350,7 @@ def test_random_logs_are_connected_or_warned(seed):
         all_tasks_connected=rng.random() < 0.7,
     )
     check_format(result)
-    if not any("Aktivitas terputus:" in w for w in result.warnings):
+    if not any("Aktivitas terputus:" in w for w in messages(result)):
         sources = {a.source for a in result.petri_net.arcs}
         targets = {a.target for a in result.petri_net.arcs}
         for t in result.petri_net.transitions:
@@ -402,12 +431,32 @@ def test_real_dataset_one_percent_still_admits_noise(real_log):
 
 
 @needs_real_dataset
+def test_real_dataset_marks_every_noise_arc(real_log):
+    result = mine(real_log.variants, min_frequency_pct=0)
+    (noise,) = [w for w in result.warnings if "noise" in w.message]
+    assert (
+        "b → d (371 kali), d → f (359 kali), c → e (358 kali), a → c (192 kali)."
+        in noise.message
+    )
+    assert "(a → b, 29.807 kali)" in noise.message
+
+    # Hanya jalur noise yang ditandai, bukan bagian jalur utama.
+    labels = {p.id: p.label for p in result.petri_net.places}
+    marked = [labels[p] for p in noise.related.places]
+    assert {"p(a→c)", "p(b→d)", "p(c→e)"} < set(marked)
+    assert not {"p(a→b)", "p(b→c)", "p(c→d)"} & set(marked)
+    assert noise.related.transitions == ["tau_d_f"]
+    frequencies = {a.id: a.frequency for a in result.petri_net.arcs}
+    # 362 = 359 kali d → f ditambah 3 case yang berakhir di d.
+    assert {frequencies[a] for a in noise.related.arcs} == {371, 362, 359, 358, 192}
+
+
+@needs_real_dataset
 def test_real_dataset_noise_arc_passes_without_frequency_filter(real_log):
     result = mine(real_log.variants, min_frequency=1, dependency_threshold=0.9)
     noise_arc = ("First Notification of Loss (FNOL)", "Claim Decision")
     frequency, value, status, _ = selection(result)[noise_arc]
     assert (frequency, value, status) == (192, "0,995", "diterima")
-    assert any("noise lolos" in w and "a → c" in w for w in result.warnings)
     example = step(result, "dependency").blocks[2].content
     assert "(192 − 0) / (192 + 0 + 1)" in example
 

@@ -1,16 +1,22 @@
-import cytoscape, { type Core, type StylesheetJson } from 'cytoscape'
+import cytoscape, { type Core, type EdgeSingular, type StylesheetJson } from 'cytoscape'
 import dagre from 'cytoscape-dagre'
 import { useEffect, useRef, useState } from 'react'
-import type { Highlight, PetriNet } from '../api/types'
+import type { Highlight, MinerWarning, PetriNet } from '../api/types'
 import { formatInteger } from '../lib/format'
+import { PetriNetLegend } from './PetriNetLegend'
 import { TOKEN_IMAGE, toElements } from './petriNetElements'
+import { collidingLabels, layoutSpacing, type Box } from './petriNetLayout'
 
 cytoscape.use(dagre)
 
 const INK = '#0f172a'
 const ACCENT = '#1d4ed8'
 const ACCENT_SOFT = '#dbeafe'
+const PROBLEM = '#ea580c'
 const MAX_FIT_ZOOM = 1.25
+/** Ruang untuk tombol di atas dan legenda di bawah. */
+const FIT_MARGIN = { x: 28, top: 52, bottom: 40 }
+const EDGE_LABEL = { fontSize: 20, height: 26, offsetY: -22 }
 
 const STYLE = [
   {
@@ -29,17 +35,33 @@ const STYLE = [
       shape: 'ellipse',
       width: 48,
       height: 48,
-      label: 'data(label)',
       'font-size': 19,
       'text-valign': 'bottom',
       'text-margin-y': 6,
+      'text-outline-color': '#ffffff',
+      'text-outline-width': 3,
     },
+  },
+  {
+    // Label place lain hanya tampil bila disorot atau ditunjuk mouse.
+    selector: '.source, .sink, .place.highlighted, .place.hovered',
+    style: { label: 'data(label)' },
   },
   {
     selector: '.source',
     style: { 'background-image': TOKEN_IMAGE, 'background-fit': 'contain' },
   },
-  { selector: '.sink', style: { 'border-width': 7 } },
+  {
+    selector: '.sink',
+    // Label di kanan, karena arc bisa datang dari atas dan bawah.
+    style: {
+      'border-width': 7,
+      'text-halign': 'right',
+      'text-valign': 'center',
+      'text-margin-x': 6,
+      'text-margin-y': 0,
+    },
+  },
   {
     selector: '.transition',
     style: {
@@ -76,14 +98,16 @@ const STYLE = [
       label: 'data(label)',
       color: INK,
       'font-family': 'Segoe UI, sans-serif',
-      'font-size': 20,
+      'font-size': EDGE_LABEL.fontSize,
       'font-weight': 600,
       // Garis tepi putih, bukan latar, supaya label tidak memotong panah.
       'text-outline-color': '#ffffff',
       'text-outline-width': 3,
-      'text-margin-y': -22,
+      'text-margin-y': EDGE_LABEL.offsetY,
     },
   },
+  { selector: '.label-hidden', style: { 'text-opacity': 0 } },
+  { selector: '.hovered', style: { 'text-opacity': 1, 'z-index': 10 } },
   { selector: '.dimmed', style: { opacity: 0.22 } },
   {
     selector: 'node.highlighted',
@@ -94,6 +118,24 @@ const STYLE = [
     selector: 'edge.highlighted',
     style: { 'line-color': ACCENT, 'target-arrow-color': ACCENT },
   },
+  {
+    selector: 'node.problem',
+    style: {
+      'border-color': PROBLEM,
+      'border-width': 5,
+      'border-style': 'dashed',
+      'border-dash-pattern': [14, 8],
+    },
+  },
+  {
+    selector: 'edge.problem',
+    style: {
+      'line-color': PROBLEM,
+      'target-arrow-color': PROBLEM,
+      'line-style': 'dashed',
+      'line-dash-pattern': [10, 6],
+    },
+  },
   { selector: 'node:selected', style: { 'border-color': ACCENT, 'border-width': 6 } },
 ] as unknown as StylesheetJson
 
@@ -101,11 +143,13 @@ interface Props {
   net: PetriNet
   /** Elemen yang ditonjolkan; sisanya diredupkan. Kosong berarti tampil normal. */
   highlight?: Highlight
+  /** Elemen yang disebut di sini digambar dengan garis putus-putus oranye. */
+  warnings: MinerWarning[]
   /** Nama file PNG, tanpa ekstensi. */
   exportName: string
 }
 
-export function PetriNetView({ net, highlight, exportName }: Props) {
+export function PetriNetView({ net, highlight, warnings, exportName }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const cyRef = useRef<Core | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -125,6 +169,8 @@ export function PetriNetView({ net, highlight, exportName }: Props) {
       const isTransition = event.target !== cy && event.target.is('.transition')
       setSelectedId(isTransition ? event.target.id() : null)
     })
+    cy.on('mouseover', '.place, edge', (event) => event.target.addClass('hovered'))
+    cy.on('mouseout', '.place, edge', (event) => event.target.removeClass('hovered'))
     const observer = new ResizeObserver(() => {
       cy.resize()
       fit(cy)
@@ -145,22 +191,21 @@ export function PetriNetView({ net, highlight, exportName }: Props) {
     cy.layout({
       name: 'dagre',
       rankDir: 'LR',
-      nodeSep: 44,
-      rankSep: 64,
+      ...layoutSpacing(cy.elements().length),
+      // Arc panjang mengikuti jalur dagre, jadi tidak melintasi node lain.
+      useDagreEdgeControlPoints: true,
+      automaticDagreEdgeStyle: true,
       fit: false,
       animate: false,
     } as cytoscape.LayoutOptions).run()
+    hideCollidingLabels(cy)
     fit(cy)
   }, [net])
 
   useEffect(() => {
     const cy = cyRef.current
     if (!cy) return
-    const ids = new Set([
-      ...(highlight?.places ?? []),
-      ...(highlight?.transitions ?? []),
-      ...(highlight?.arcs ?? []),
-    ])
+    const ids = new Set(highlight ? idsOf(highlight) : [])
     cy.batch(() => {
       cy.elements().forEach((element) => {
         element.toggleClass('highlighted', ids.has(element.id()))
@@ -168,6 +213,15 @@ export function PetriNetView({ net, highlight, exportName }: Props) {
       })
     })
   }, [net, highlight])
+
+  useEffect(() => {
+    const ids = new Set(warnings.flatMap((warning) => idsOf(warning.related)))
+    cyRef.current?.batch(() => {
+      cyRef.current!.elements().forEach((element) => {
+        element.toggleClass('problem', ids.has(element.id()))
+      })
+    })
+  }, [net, warnings])
 
   function zoomBy(factor: number) {
     const cy = cyRef.current
@@ -226,16 +280,51 @@ export function PetriNetView({ net, highlight, exportName }: Props) {
           Unduh PNG
         </button>
       </div>
+      <PetriNetLegend />
       <TransitionDetail net={net} transitionId={selectedId} onClose={() => setSelectedId(null)} />
     </div>
   )
 }
 
+function idsOf({ places, transitions, arcs }: Highlight): string[] {
+  return [...places, ...transitions, ...arcs]
+}
+
 function fit(cy: Core) {
-  cy.fit(undefined, 36)
-  if (cy.zoom() > MAX_FIT_ZOOM) {
-    cy.zoom(MAX_FIT_ZOOM)
-    cy.center()
+  if (cy.elements().empty()) return
+  const box = cy.elements().boundingBox()
+  const width = cy.width() - 2 * FIT_MARGIN.x
+  const height = cy.height() - FIT_MARGIN.top - FIT_MARGIN.bottom
+  const zoom = Math.max(cy.minZoom(), Math.min(width / box.w, height / box.h, MAX_FIT_ZOOM))
+  cy.viewport({
+    zoom,
+    pan: {
+      x: FIT_MARGIN.x + width / 2 - (zoom * (box.x1 + box.x2)) / 2,
+      y: FIT_MARGIN.top + height / 2 - (zoom * (box.y1 + box.y2)) / 2,
+    },
+  })
+}
+
+function hideCollidingLabels(cy: Core) {
+  const labelled = cy
+    .edges('[label != ""]')
+    .sort((a, b) => b.data('width') - a.data('width'))
+    .toArray() as EdgeSingular[]
+  const nodes = cy.nodes().map((node) => node.boundingBox({ includeLabels: false }))
+  const hidden = collidingLabels(labelled.map(labelBox), nodes)
+  labelled.forEach((edge, index) => edge.toggleClass('label-hidden', hidden.has(index)))
+}
+
+/** Perkiraan kotak teks label di tengah arc. */
+function labelBox(edge: EdgeSingular): Box {
+  const { x, y } = edge.midpoint()
+  const halfWidth = (edge.data('label').length * EDGE_LABEL.fontSize * 0.55) / 2
+  const centerY = y + EDGE_LABEL.offsetY
+  return {
+    x1: x - halfWidth,
+    x2: x + halfWidth,
+    y1: centerY - EDGE_LABEL.height / 2,
+    y2: centerY + EDGE_LABEL.height / 2,
   }
 }
 

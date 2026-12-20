@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { Core, NodeSingular } from 'cytoscape'
 import path from 'node:path'
 
@@ -6,6 +6,31 @@ const DATASET = path.resolve('../backend/data/Insurance_claims_event_log.csv')
 
 const screenshot = (page: Page, name: string) =>
   page.screenshot({ path: `test-results/${name}.png` })
+
+/** Momen penting demo, dalam dua ukuran layar. Berakhir di 1440×900. */
+async function screenshotBothSizes(page: Page, name: string, show?: Locator) {
+  for (const [width, height] of [[1280, 720], [1440, 900]]) {
+    await page.setViewportSize({ width, height })
+    // Petri net minimal setengah layar dan seluruhnya pas di dalam canvas.
+    await expect
+      .poll(() =>
+        onGraph(page, (cy) => {
+          const box = cy.elements().renderedBoundingBox()
+          return box.x1 >= 0 && box.y1 >= 0 && box.x2 <= cy.width() && box.y2 <= cy.height()
+        }),
+      )
+      .toBe(true)
+    expect((await petriNet(page).boundingBox())!.height).toBeGreaterThanOrEqual(height / 2)
+    await show?.evaluate((element) => element.scrollIntoView({ block: 'end' }))
+    await screenshot(page, `${name}-${width}x${height}`)
+  }
+}
+
+const idsOf = (page: Page, selector: string) =>
+  petriNet(page).evaluate(
+    (element, query) => (element as any)._cyreg.cy.$(query).map((e: any) => e.id()) as string[],
+    selector,
+  )
 
 const petriNet = (page: Page) => page.getByTestId('petri-net')
 
@@ -44,9 +69,24 @@ test('alur demo: upload, Alpha Miner, lalu Heuristic Miner', async ({ page }) =>
   // Alpha Miner
   await expect(petriNet(page)).toHaveAccessibleName('Petri net: 6 place, 6 transition, 12 arc')
   const warnings = page.getByRole('region', { name: 'Peringatan' })
+  await expect(warnings.getByRole('listitem')).toHaveText([
+    'Transition tanpa place input',
+    'Transition tanpa place output',
+    'Kemungkinan noise',
+  ])
+  await warnings.getByRole('button', { name: 'Tampilkan' }).click()
   await expect(warnings).toContainText('Transition tanpa place input: e (Payment Sent)')
-  await expect(warnings).toContainText('Kemungkinan noise')
+  await warnings.getByRole('button', { name: 'Ciutkan' }).click()
   await screenshot(page, '04-alpha-petri-net')
+
+  // Klik peringatan menyorot elemennya; klik lagi membatalkan
+  const noInput = warnings.getByRole('button', { name: 'Transition tanpa place input' })
+  await noInput.click()
+  expect(await idsOf(page, '.highlighted')).toEqual(['t_e'])
+  expect(await idsOf(page, '.problem')).toContain('t_e')
+  await screenshotBothSizes(page, '04-alpha-peringatan-tanpa-input')
+  await noInput.click()
+  expect(await idsOf(page, '.highlighted')).not.toEqual(['t_e'])
 
   // Sorotan mengikuti langkah yang aktif
   await page.getByRole('button', { name: 'Footprint matrix' }).click()
@@ -58,7 +98,11 @@ test('alur demo: upload, Alpha Miner, lalu Heuristic Miner', async ({ page }) =>
   const netBox = (await petriNet(page).boundingBox())!
   expect((await heading.boundingBox())!.y).toBeGreaterThan(netBox.y + netBox.height)
   expect(netBox.y).toBeGreaterThanOrEqual(0)
-  await screenshot(page, '05-alpha-footprint')
+  await screenshotBothSizes(
+    page,
+    '05-alpha-footprint',
+    page.locator('table', { has: page.locator('td[data-style=parallel]') }).first(),
+  )
   await page.getByRole('button', { name: 'Menyisakan pasangan maksimal' }).click()
   expect(await onGraph(page, (cy) => cy.$('.highlighted').map((e) => e.id()))).toEqual([
     'p1', 'p2', 'p3', 'p4',
@@ -98,7 +142,10 @@ test('alur demo: upload, Alpha Miner, lalu Heuristic Miner', async ({ page }) =>
     'Payment Sent',
     'Close Claim',
   ])
-  await screenshot(page, '08-heuristic-jalur-lurus')
+  expect(await idsOf(page, '.problem')).toEqual([])
+  // Jalur lurus cukup lega, jadi semua label dependency harus tampil.
+  expect(await idsOf(page, '.label-hidden')).toEqual([])
+  await screenshotBothSizes(page, '08-heuristic-default')
 
   // min_frequency_pct ke 0: arc noise ikut masuk
   await page.getByLabel('Frekuensi minimal').press('Home')
@@ -106,8 +153,22 @@ test('alur demo: upload, Alpha Miner, lalu Heuristic Miner', async ({ page }) =>
   await expect
     .poll(() => onGraph(page, (cy) => cy.edges().length))
     .toBeGreaterThan(12)
-  await expect(page.getByRole('region', { name: 'Peringatan' })).toContainText('a → c (192 kali)')
-  await screenshot(page, '09-heuristic-frekuensi-0')
+  await screenshotBothSizes(page, '09-heuristic-frekuensi-0')
+  const noise = warnings.getByRole('button', { name: 'Kemungkinan noise' })
+  await noise.click()
+  expect(await idsOf(page, 'edge.highlighted')).toContain('t_a->p2')
+  await screenshot(page, '09-heuristic-sorotan-noise')
+  await warnings.getByRole('button', { name: 'Tampilkan' }).click()
+  await expect(warnings).toContainText(
+    'b → d (371 kali), d → f (359 kali), c → e (358 kali), a → c (192 kali)',
+  )
+  await screenshot(page, '09-heuristic-peringatan-terbuka')
+
+  // Legenda bisa diciutkan
+  const legend = page.getByLabel('Legenda')
+  await expect(legend).toContainText('bermasalah')
+  await legend.getByRole('button', { name: 'Ciutkan' }).click()
+  await expect(legend.getByRole('listitem')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Reset ke default' }).click()
   await expect(petriNet(page)).toHaveAccessibleName('Petri net: 7 place, 6 transition, 12 arc')

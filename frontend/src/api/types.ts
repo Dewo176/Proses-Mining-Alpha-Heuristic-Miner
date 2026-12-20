@@ -107,11 +107,17 @@ export interface PetriNet {
   arcs: Arc[]
 }
 
+export interface MinerWarning {
+  message: string
+  /** Elemen petri net yang disebut di pesan; kosong bila tidak ada. */
+  related: Highlight
+}
+
 interface MinerResultBase {
   aliases: Record<string, string>
   steps: Step[]
   petri_net: PetriNet
-  warnings: string[]
+  warnings: MinerWarning[]
 }
 
 export interface AlphaResult extends MinerResultBase {

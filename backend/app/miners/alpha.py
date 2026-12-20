@@ -18,6 +18,7 @@ from app.core.steps import (
     Highlight,
     MAX_DISPLAY_ITEMS,
     MinerResult,
+    MinerWarning,
     Step,
     TableBlock,
     TextBlock,
@@ -174,7 +175,7 @@ def build_petri_net(
     arcs = [("i_L", transition_id(t)) for t in ordered(facts.starts)]
     for number, (left, right) in enumerate(maximal, start=1):
         place_id = f"p{number}"
-        label = f"p_{format_pair((left, right))}"
+        label = f"p{format_pair((left, right))}"
         places.append(Place(id=place_id, label=label, type="normal"))
         arcs += [(transition_id(a), place_id) for a in ordered(left)]
         arcs += [(place_id, transition_id(b)) for b in ordered(right)]
@@ -225,12 +226,13 @@ def mine_alpha(variants: list[tuple[Trace, int]]) -> MinerResult:
             )
 
     if stop_reason:
-        warnings = [
+        message = (
             f"Alpha Miner dihentikan sebelum selesai. {stop_reason} "
             "Petri net tidak dibentuk, karena hasil setengah jadi akan menyesatkan."
-        ]
+        )
+        warnings = [MinerWarning(message=message)]
         steps.append(
-            Step(id="stopped", title="Perhitungan dihentikan", explanation=warnings[0])
+            Step(id="stopped", title="Perhitungan dihentikan", explanation=message)
         )
     else:
         petri_net = build_petri_net(facts, search.maximal, names)
@@ -279,6 +281,10 @@ def _pair_key(pair: Pair) -> tuple:
     )
 
 
+def format_trace(trace: Trace) -> str:
+    return f"⟨{','.join(trace)}⟩"
+
+
 def format_pair(pair: Pair) -> str:
     left, right = (",".join(ordered(side)) for side in pair)
     return f"({{{left}}},{{{right}}})"
@@ -290,29 +296,25 @@ def format_pair(pair: Pair) -> str:
 
 def _event_log_step(facts: LogFacts) -> Step:
     total = sum(count for _, count in facts.traces)
-    labels = [f"<{','.join(trace)}>" for trace, _ in facts.traces]
-    counts = [count for _, count in facts.traces]
-    multiset = ", ".join(
-        limited(f"{label}^{integer(count)}" for label, count in zip(labels, counts))
-    )
+    top_trace, top_count = facts.traces[0]
     return Step(
         id="event_log",
         title="Event log sebagai kumpulan trace",
         explanation=(
             "Setiap case diringkas menjadi trace, yaitu urutan aktivitasnya menurut "
             "waktu. Supaya ringkas, nama aktivitas diganti alias huruf. Case dengan "
-            "urutan yang sama digabung menjadi satu varian; angka setelah tanda ^ "
-            "adalah jumlah case yang mengikuti varian itu."
+            "urutan yang sama digabung menjadi satu varian. Misalnya, "
+            f"{format_trace(top_trace)} × {integer(top_count)} berarti urutan itu "
+            f"diikuti oleh {integer(top_count)} case."
         ),
-        formula="L = [σ₁^n₁, σ₂^n₂, ...]",
+        formula="L = [σ₁ × n₁, σ₂ × n₂, ...]",
         blocks=[
-            TextBlock(content=f"L = [{multiset}]"),
             table(
                 "Varian dari yang paling sering",
-                ["No", "Trace", "Jumlah case", "Persentase"],
+                ["Varian", "Jumlah case", "Persentase"],
                 [
-                    [number, label, count, percent(count, total)]
-                    for number, (label, count) in enumerate(zip(labels, counts), 1)
+                    [format_trace(trace), count, percent(count, total)]
+                    for trace, count in facts.traces
                 ],
             ),
         ],
@@ -374,7 +376,7 @@ def _directly_follows_step(facts: LogFacts) -> Step:
             "kali diperlakukan sama dengan pasangan yang muncul ribuan kali. Inilah "
             "sebabnya Alpha Miner peka terhadap noise."
         ),
-        formula="a > b  ⇔  ∃σ = <t₁,...,tₙ> ∈ L, ∃i: tᵢ = a dan tᵢ₊₁ = b",
+        formula="a > b  ⇔  ∃σ = ⟨t₁,...,tₙ⟩ ∈ L, ∃i: tᵢ = a dan tᵢ₊₁ = b",
         blocks=[
             table(
                 "Pasangan directly-follows",
@@ -525,12 +527,13 @@ def _places_step(net: PetriNet) -> Step:
         id="places",
         title="Menentukan place (P_L)",
         explanation=(
-            "Setiap pasangan (A,B) di Y_L menjadi satu place p_(A,B): terisi token "
+            "Setiap pasangan (A,B) di Y_L menjadi satu place p(A,B): terisi token "
             "setelah salah satu aktivitas A selesai, dan tokennya dipakai oleh salah "
             "satu aktivitas B. Ditambah dua place khusus: i_L sebagai titik awal "
-            "proses dan o_L sebagai titik akhir."
+            "proses dan o_L sebagai titik akhir. Nama place mengikuti isinya: "
+            "p({a},{b,e}) berarti place di antara a dan pilihan b atau e."
         ),
-        formula="P_L = {p_(A,B) | (A,B)∈Y_L} ∪ {i_L, o_L}",
+        formula="P_L = {p(A,B) | (A,B)∈Y_L} ∪ {i_L, o_L}",
         blocks=[
             table(
                 "Daftar place",
@@ -557,13 +560,13 @@ def _arcs_step(net: PetriNet) -> Step:
         id="arcs",
         title="Menghubungkan place dan transition (F_L)",
         explanation=(
-            "Untuk setiap place p_(A,B), tarik panah dari semua aktivitas A ke place "
+            "Untuk setiap place p(A,B), tarik panah dari semua aktivitas A ke place "
             "itu, lalu dari place itu ke semua aktivitas B. Terakhir, i_L "
             "dihubungkan ke semua aktivitas awal (T_I) dan semua aktivitas akhir "
             "(T_O) dihubungkan ke o_L."
         ),
         formula=(
-            "F_L = {(a,p_(A,B)) | (A,B)∈Y_L, a∈A} ∪ {(p_(A,B),b) | (A,B)∈Y_L, b∈B} "
+            "F_L = {(a,p(A,B)) | (A,B)∈Y_L, a∈A} ∪ {(p(A,B),b) | (A,B)∈Y_L, b∈B} "
             "∪ {(i_L,t) | t∈T_I} ∪ {(t,o_L) | t∈T_O}"
         ),
         blocks=[
@@ -602,9 +605,14 @@ def _petri_net_step(net: PetriNet) -> Step:
 
 def _diagnostics_step(
     facts: LogFacts, footprint: Footprint, net: PetriNet
-) -> tuple[Step, list[str]]:
+) -> tuple[Step, list[MinerWarning]]:
     """Cari bagian model yang tidak bisa dipercaya beserta penyebabnya."""
-    warnings: list[str] = []
+    warnings: list[MinerWarning] = []
+
+    def warn(message: str, transitions: Iterable[str]) -> None:
+        related = Highlight(transitions=sorted(set(transitions), key=alias_key))
+        warnings.append(MinerWarning(message=message, related=related))
+
     blocks: list = []
     highlighted: set[str] = set()
 
@@ -613,15 +621,17 @@ def _diagnostics_step(
     no_input = [t for t in net.transitions if t.id not in targets]
     no_output = [t for t in net.transitions if t.id not in sources]
     if no_input:
-        warnings.append(
+        warn(
             f"Transition tanpa place input: {_names(no_input)}. Menurut model, "
             "aktivitas ini boleh terjadi kapan saja dan berapa kali saja, sehingga "
-            "urutannya tidak bisa dipercaya."
+            "urutannya tidak bisa dipercaya.",
+            [t.id for t in no_input],
         )
     if no_output:
-        warnings.append(
+        warn(
             f"Transition tanpa place output: {_names(no_output)}. Menurut model, "
-            "selesainya aktivitas ini tidak memengaruhi langkah berikutnya."
+            "selesainya aktivitas ini tidak memengaruhi langkah berikutnya.",
+            [t.id for t in no_output],
         )
     if no_input or no_output:
         highlighted |= {t.id for t in [*no_input, *no_output]}
@@ -638,10 +648,11 @@ def _diagnostics_step(
     if self_loops:
         highlighted |= {transition_id(a) for a in self_loops}
         listing = ", ".join(self_loops)
-        warnings.append(
+        warn(
             f"Self-loop terdeteksi pada {listing}: aktivitas ini pernah terjadi dua "
             "kali berturut-turut. Alpha Miner tidak bisa memodelkan self-loop, "
-            "sehingga aktivitas ini tidak terhubung ke place mana pun di Y_L."
+            "sehingga aktivitas ini tidak terhubung ke place mana pun di Y_L.",
+            map(transition_id, self_loops),
         )
         blocks.append(
             table(
@@ -656,18 +667,19 @@ def _diagnostics_step(
             facts.short_loops.items(),
             key=lambda item: (-item[1], alias_key(item[0][0]), alias_key(item[0][1])),
         )
-        listing = ", ".join(limited(f"<{a},{b},{a}>" for (a, b), _ in loops))
+        listing = ", ".join(limited(format_trace((a, b, a)) for (a, b), _ in loops))
         highlighted |= {transition_id(x) for pair, _ in loops for x in pair}
-        warnings.append(
+        warn(
             f"Loop panjang 2 terdeteksi: {listing}. Alpha Miner keliru menganggap "
             "kedua aktivitas itu paralel (||), padahal sebenarnya berulang "
-            "bergantian."
+            "bergantian.",
+            [transition_id(x) for pair, _ in loops for x in pair],
         )
         blocks.append(
             table(
                 "Loop panjang 2 (pola a,b,a)",
                 ["Pola", "Frekuensi"],
-                [[f"<{a},{b},{a}>", count] for (a, b), count in loops],
+                [[format_trace((a, b, a)), count] for (a, b), count in loops],
             )
         )
 
@@ -678,11 +690,12 @@ def _diagnostics_step(
             pairs = [f"{p.a} {PARALLEL} {p.b}" for p in noisy if reason in p.reasons]
             if pairs:
                 groups.append(f"{', '.join(limited(pairs))} ({reason})")
-        warnings.append(
+        warn(
             f"Kemungkinan noise: {'; '.join(groups)}. Pasangan ini dianggap paralel "
             "karena Alpha Miner tidak melihat frekuensi: segelintir case dengan "
             "urutan tertukar sudah cukup untuk menghapus hubungan → dan place-nya "
-            "dari model. Bandingkan dengan Heuristic Miner yang bisa menyaringnya."
+            "dari model. Bandingkan dengan Heuristic Miner yang bisa menyaringnya.",
+            [transition_id(x) for p in noisy for x in (p.a, p.b)],
         )
         blocks.append(
             table(

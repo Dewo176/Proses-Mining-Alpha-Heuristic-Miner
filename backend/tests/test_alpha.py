@@ -11,7 +11,7 @@ from app.api import routes
 from app.core.aliases import build_aliases
 from app.core.eventlog import build_event_log
 from app.core.log_facts import collect_facts
-from app.core.steps import MinerResult, Step, TableBlock
+from app.core.steps import Highlight, MinerResult, Step, TableBlock
 from app.core.validation import load_and_validate
 from app.miners import alpha
 from app.miners.alpha import build_footprint, find_pairs, mine_alpha
@@ -33,6 +33,14 @@ SHORT_LOOP = [(tuple("abcbd"), 5)]
 NOISY = [(tuple("abcd"), 100), (tuple("acbd"), 1)]
 TOO_MANY_PAIRS = [(("mulai", f"tugas{i}"), 1) for i in range(14)]
 TOO_MANY_ACTIVITIES = [(tuple(f"tugas{i}" for i in range(31)), 1)]
+
+
+def messages(result: MinerResult) -> list[str]:
+    return [warning.message for warning in result.warnings]
+
+
+def related_to(result: MinerResult, text: str) -> Highlight:
+    return next(w.related for w in result.warnings if text in w.message)
 
 
 def step(result: MinerResult, step_id: str) -> Step:
@@ -87,7 +95,15 @@ def test_l1():
     # Pada L1, e baru muncul di varian ketiga, sehingga aliasnya tetap "e".
     assert result.aliases == {x: x for x in "abcde"}
     assert [s.id for s in result.steps] == STEP_IDS
-    assert "<a,b,c,d>^3, <a,c,b,d>^2, <a,e,d>^1" in result.steps[0].blocks[0].content
+    assert "⟨a,b,c,d⟩ × 3 " in result.steps[0].explanation
+    assert result.steps[0].blocks[0].rows == [
+        ["⟨a,b,c,d⟩", 3, "50,00%"],
+        ["⟨a,c,b,d⟩", 2, "33,33%"],
+        ["⟨a,e,d⟩", 1, "16,67%"],
+    ]
+    assert [p.label for p in result.petri_net.places] == [
+        "i_L", "p({a},{b,e})", "p({a},{c,e})", "p({b,e},{d})", "p({c,e},{d})", "o_L",
+    ]
     assert set_value(result, "activity_sets", "T_I") == ["a"]
     assert set_value(result, "activity_sets", "T_O") == ["d"]
 
@@ -119,7 +135,7 @@ def test_l1_rejected_candidates_and_coverage():
 
 def test_rare_variant_is_not_shown_as_zero_percent():
     result = mine_alpha([(tuple("ab"), 29_999), (tuple("ba"), 1)])
-    rows = step(result, "event_log").blocks[1].rows
+    rows = step(result, "event_log").blocks[0].rows
     assert [row[-1] for row in rows] == ["100,00%", "<0,01%"]
 
 
@@ -134,19 +150,19 @@ def test_sequential_log():
 
 def test_self_loop_warning():
     result = mine_alpha(SELF_LOOP)
-    assert any("Self-loop" in w and "b" in w for w in result.warnings)
-    assert any("tanpa place input: b" in w for w in result.warnings)
+    assert any("Self-loop" in w and "b" in w for w in messages(result))
+    assert any("tanpa place input: b" in w for w in messages(result))
     assert footprint_of(result)["b", "b"] == "||"
     assert result.petri_net.places[1:-1] == []
 
 
 def test_short_loop_warning():
-    warnings = mine_alpha(SHORT_LOOP).warnings
-    assert any("Loop panjang 2" in w and "<b,c,b>" in w for w in warnings)
+    warnings = messages(mine_alpha(SHORT_LOOP))
+    assert any("Loop panjang 2" in w and "⟨b,c,b⟩" in w for w in warnings)
 
 
 def test_noise_warning_only_for_lopsided_parallel_pairs():
-    noisy = [w for w in mine_alpha(NOISY).warnings if "noise" in w]
+    noisy = [w for w in messages(mine_alpha(NOISY)) if "noise" in w]
     assert len(noisy) == 1
     assert "b || c" in noisy[0] and "c || b" not in noisy[0]
     assert alpha.LOPSIDED in noisy[0] and alpha.BOTH_RARE not in noisy[0]
@@ -179,7 +195,7 @@ def test_noise_when_both_directions_are_rare():
     assert noise_rows(result) == [
         [f"{b} || {c}", f"{b} > {c}: 3", f"{c} > {b}: 2", "66,67%", alpha.BOTH_RARE]
     ]
-    warning = next(w for w in result.warnings if "noise" in w)
+    warning = next(w for w in messages(result) if "noise" in w)
     assert f"{b} || {c} ({alpha.BOTH_RARE})" in warning
     assert alpha.LOPSIDED not in warning
 
@@ -200,7 +216,7 @@ def test_noise_can_have_both_reasons():
 def test_rare_self_loop_is_not_reported_as_noise_pair():
     result = mine_alpha([(tuple("abc"), 999), (tuple("abbc"), 1)])
     assert noise_rows(result) == []
-    assert any("Self-loop" in w for w in result.warnings)
+    assert any("Self-loop" in w for w in messages(result))
 
 
 # --- Batas pengaman ----------------------------------------------------------------
@@ -212,7 +228,8 @@ def test_rare_self_loop_is_not_reported_as_noise_pair():
 def test_safety_limits_stop_with_warning(variants, message):
     result = mine_alpha(variants)
     assert len(result.warnings) == 1
-    assert "dihentikan" in result.warnings[0] and message in result.warnings[0]
+    (text,) = messages(result)
+    assert "dihentikan" in text and message in text
     assert result.steps[-1].id == "stopped"
     assert result.petri_net.places == []
     assert result.stats["stopped_early"] is True
@@ -284,10 +301,11 @@ def test_steps_are_valid(variants):
         "transitions": {t.id for t in net.transitions},
         "arcs": {a.id for a in net.arcs},
     }
-    for s in result.steps:
-        assert s.title and s.explanation
+    assert all(s.title and s.explanation for s in result.steps)
+    highlights = [s.highlight for s in result.steps]
+    for highlight in highlights + [w.related for w in result.warnings]:
         for kind, known in ids.items():
-            assert set(getattr(s.highlight, kind)) <= known
+            assert set(getattr(highlight, kind)) <= known
     if not result.stats["stopped_early"]:
         assert set(step(result, "places").highlight.places) == ids["places"]
         assert set(step(result, "arcs").highlight.arcs) == ids["arcs"]
@@ -351,6 +369,9 @@ def test_real_dataset_matches_pm4py(real_log):
 def test_real_dataset_reports_noise(real_log):
     result = mine_alpha(real_log.variants)
     assert result.aliases["a"] == "First Notification of Loss (FNOL)"
+    assert related_to(result, "tanpa place input") == Highlight(transitions=["t_e"])
+    assert related_to(result, "tanpa place output") == Highlight(transitions=["t_b"])
+    assert related_to(result, "noise").transitions == ["t_b", "t_c", "t_d", "t_e", "t_f"]
     reasons = {row[0]: row[-1] for row in noise_rows(result)}
     assert reasons.pop("b || e") == alpha.BOTH_RARE
     assert set(reasons) == {

@@ -73,8 +73,8 @@ it('menampilkan sets, termasuk himpunan kosong', () => {
 })
 
 it('menampilkan text', () => {
-  render(<BlockRenderer block={{ type: 'text', content: 'L = [<a,b>^3]' }} />)
-  expect(screen.getByText('L = [<a,b>^3]')).toBeInTheDocument()
+  render(<BlockRenderer block={{ type: 'text', content: 'Petri net terdiri dari 7 place.' }} />)
+  expect(screen.getByText('Petri net terdiri dari 7 place.')).toBeInTheDocument()
 })
 
 it('bisa menampilkan semua block dari kedua miner', () => {

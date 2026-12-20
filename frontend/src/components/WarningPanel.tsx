@@ -1,35 +1,106 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import type { Highlight } from '../api/types'
+
+const MAX_OPEN_HEIGHT = 120
+
+export interface WarningItem {
+  message: string
+  /** Elemen petri net yang disebut. Bila ada isinya, peringatan bisa diklik. */
+  related?: Highlight
+}
 
 interface Props {
   title?: string
-  warnings: string[]
+  warnings: WarningItem[]
+  /** Mulai sebagai satu baris ringkasan bila peringatannya banyak atau tinggi. */
+  autoCollapse?: boolean
+  selected?: string | null
+  onSelect?: (message: string) => void
 }
 
-export function WarningPanel({ title = 'Peringatan', warnings }: Props) {
-  const [open, setOpen] = useState(true)
+export function WarningPanel({ warnings, ...props }: Props) {
   if (warnings.length === 0) return null
+  // Key baru saat isinya berubah, supaya aturan ciut otomatis berlaku lagi.
+  const key = warnings.map((warning) => warning.message).join('\n')
+  return <Panel key={key} warnings={warnings} {...props} />
+}
+
+function Panel({
+  title = 'Peringatan',
+  warnings,
+  autoCollapse = false,
+  selected,
+  onSelect,
+}: Props) {
+  const listRef = useRef<HTMLUListElement>(null)
+  const [open, setOpen] = useState(!autoCollapse || warnings.length === 1)
+
+  useLayoutEffect(() => {
+    if (autoCollapse && (listRef.current?.offsetHeight ?? 0) > MAX_OPEN_HEIGHT) setOpen(false)
+  }, [autoCollapse])
+
+  function content(warning: WarningItem, text: string, className: string) {
+    const { places = [], transitions = [], arcs = [] } = warning.related ?? {}
+    if (!onSelect || places.length + transitions.length + arcs.length === 0) {
+      return <span className={className}>{text}</span>
+    }
+    const active = warning.message === selected
+    return (
+      <button
+        aria-pressed={active}
+        title="Sorot di petri net"
+        onClick={() => onSelect(warning.message)}
+        className={`rounded px-1.5 text-left align-top ${
+          active ? 'bg-amber-300' : 'hover:bg-amber-200'
+        } ${className}`}
+      >
+        {text}
+      </button>
+    )
+  }
+
   return (
     <section
       aria-label={title}
       className="rounded-lg border-2 border-amber-400 bg-amber-50 text-amber-950"
     >
-      <button
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        className="flex w-full items-center justify-between px-4 py-1.5 text-left font-bold"
-      >
-        <span>
+      <div className="flex items-center gap-3 px-4 py-1">
+        <span className="shrink-0 font-bold">
           {title} ({warnings.length})
         </span>
-        <span className="font-semibold">{open ? 'Ciutkan' : 'Tampilkan'}</span>
-      </button>
+        {!open && (
+          <ul aria-label="Ringkasan peringatan" className="flex min-w-0 flex-1 gap-2">
+            {warnings.map((warning) => (
+              <li key={warning.message} className="flex min-w-0">
+                {content(
+                  warning,
+                  summarize(warning.message),
+                  'truncate underline decoration-dotted underline-offset-4',
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <button
+          onClick={() => setOpen(!open)}
+          aria-expanded={open}
+          className="ml-auto shrink-0 rounded px-1.5 font-semibold hover:bg-amber-200"
+        >
+          {open ? 'Ciutkan' : 'Tampilkan'}
+        </button>
+      </div>
       {open && (
-        <ul className="list-disc space-y-1 pr-4 pb-2.5 pl-9 leading-snug">
+        <ul ref={listRef} className="list-disc space-y-1 pr-4 pb-2 pl-9 leading-snug">
           {warnings.map((warning) => (
-            <li key={warning}>{warning}</li>
+            <li key={warning.message}>{content(warning, warning.message, '')}</li>
           ))}
         </ul>
       )}
     </section>
   )
+}
+
+/** "Self-loop: a, b. Penjelasan..." → "Self-loop" */
+function summarize(message: string): string {
+  return message.split(/[:.]\s/)[0]
 }

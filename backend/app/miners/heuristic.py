@@ -27,6 +27,7 @@ from app.core.petri_net import (
 from app.core.steps import (
     Highlight,
     MinerResult,
+    MinerWarning,
     Step,
     TextBlock,
     decimal,
@@ -40,8 +41,9 @@ from app.core.steps import (
 # Batas pengaman: matriks dan analisis split/join tumbuh kuadratik ke atas.
 MAX_ACTIVITIES = 100
 
-# Arc yang diterima tetapi lebih jarang dari ini dilaporkan sebagai calon noise.
-RARE_ARC_RATIO = 0.01
+# Arc yang diterima tetapi lebih jarang dari ini, dibanding arc terkuat,
+# dilaporkan sebagai kemungkinan noise.
+RARE_ARC_RATIO = 0.05
 
 Link = tuple[str, str]  # arc a → b pada dependency graph
 
@@ -102,20 +104,29 @@ class ArcDecision:
 
 
 @dataclass(frozen=True)
+class Notice:
+    """Peringatan yang ditulis sebelum petri net, dan id elemennya, terbentuk."""
+
+    message: str
+    activities: list[str] = field(default_factory=list)
+    links: list[Link] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
 class DependencyGraph:
     starts: set[str]
     ends: set[str]
     decisions: list[ArcDecision]  # terurut dari frekuensi tertinggi
     links: list[Link]  # arc yang diterima atau dipaksa
-    warnings: list[str]
+    notices: list[Notice]
 
 
 def build_dependency_graph(
     facts: LogFacts, params: HeuristicParameters, names: dict[str, str]
 ) -> DependencyGraph:
-    warnings: list[str] = []
-    starts = _boundary(facts.starts, params, "awal", names, warnings)
-    ends = _boundary(facts.ends, params, "akhir", names, warnings)
+    notices: list[Notice] = []
+    starts = _boundary(facts.starts, params, "awal", names, notices)
+    ends = _boundary(facts.ends, params, "akhir", names, notices)
 
     decisions = _apply_thresholds(facts, params)
     if params.all_tasks_connected:
@@ -126,17 +137,18 @@ def build_dependency_graph(
                 link, old.frequency, old.dependency, FORCED, old.note
             )
         if forced:
-            warnings.append(
+            message = (
                 "Arc dipaksa masuk oleh all-tasks-connected: "
                 f"{', '.join(limited(f'{a} → {b}' for a, b in forced))}. Arc ini "
                 "tidak lolos threshold dan ditambahkan hanya supaya semua aktivitas "
                 "terhubung, jadi buktinya di event log lemah."
             )
+            notices.append(Notice(message, links=forced))
 
     links = [link for link, d in decisions.items() if d.status != REJECTED]
     connected = _reachable(starts, links) & _reachable(ends, _reverse(links))
     if params.all_tasks_connected:
-        _add_missing_boundaries(facts, links, starts, ends, names, warnings)
+        _add_missing_boundaries(facts, links, starts, ends, names, notices)
         connected = _reachable(starts, links) & _reachable(ends, _reverse(links))
     lost = [a for a in facts.activities if a not in connected]
     if lost:
@@ -145,31 +157,37 @@ def build_dependency_graph(
             if params.all_tasks_connected
             else " Aktifkan all_tasks_connected untuk menghubungkannya."
         )
-        warnings.append(
+        message = (
             f"Aktivitas terputus: {_named(lost, names)}. Aktivitas ini tidak berada "
             "di jalur dari awal sampai akhir proses, sehingga perilakunya di petri "
             f"net tidak bisa dipercaya.{hint}"
         )
+        notices.append(Notice(message, activities=lost))
 
-    rare_limit = RARE_ARC_RATIO * facts.num_cases
+    strongest = max(links, key=lambda link: decisions[link].frequency, default=None)
     rare = [
         d for d in decisions.values()
-        if d.status == ACCEPTED and d.frequency < rare_limit
+        if d.status == ACCEPTED
+        and d.frequency < RARE_ARC_RATIO * decisions[strongest].frequency
     ]
     if rare:
+        rare.sort(key=lambda d: (-d.frequency, _link_key(d.link)))
         listing = ", ".join(
             limited(f"{d.link[0]} → {d.link[1]} ({integer(d.frequency)} kali)" for d in rare)
         )
-        warnings.append(
+        a, b = strongest
+        message = (
             f"Kemungkinan noise lolos seleksi: {listing}. Frekuensinya kurang dari "
-            f"{RARE_ARC_RATIO:.0%} jumlah case, tetapi dependency-nya tetap tinggi "
-            "karena arah sebaliknya hampir tidak pernah terjadi. Naikkan "
-            "min_frequency untuk menyaringnya."
+            f"{RARE_ARC_RATIO:.0%} arc terkuat ({a} → {b}, "
+            f"{integer(decisions[strongest].frequency)} kali), tetapi dependency-nya "
+            "tetap tinggi karena arah sebaliknya jauh lebih jarang lagi. Naikkan "
+            "frekuensi minimal untuk menyaringnya."
         )
+        notices.append(Notice(message, links=[d.link for d in rare]))
 
     ranked = sorted(decisions.values(), key=lambda d: (-d.frequency, _link_key(d.link)))
     return DependencyGraph(
-        starts, ends, ranked, sorted(links, key=_link_key), warnings
+        starts, ends, ranked, sorted(links, key=_link_key), notices
     )
 
 
@@ -178,18 +196,19 @@ def _boundary(
     params: HeuristicParameters,
     side: str,
     names: dict[str, str],
-    warnings: list[str],
+    notices: list[Notice],
 ) -> set[str]:
     """Aktivitas awal/akhir yang cukup sering untuk dipercaya."""
     chosen = {a for a, count in counts.items() if count >= params.min_frequency}
     if chosen:
         return chosen
     best = min(counts, key=lambda a: (-counts[a], alias_key(a)))
-    warnings.append(
+    message = (
         f"Tidak ada aktivitas {side} yang mencapai min_frequency "
         f"({integer(params.min_frequency)}). Dipakai yang paling sering: {best} "
         f"({names[best]}), {integer(counts[best])} case."
     )
+    notices.append(Notice(message, activities=[best]))
     return {best}
 
 
@@ -314,7 +333,7 @@ def _add_missing_boundaries(
     starts: set[str],
     ends: set[str],
     names: dict[str, str],
-    warnings: list[str],
+    notices: list[Notice],
 ) -> None:
     """Hubungkan ke source/sink aktivitas yang tidak punya arc untuk dipaksa."""
     for side, boundary, counts, direction in (
@@ -327,10 +346,11 @@ def _add_missing_boundaries(
                 boundary.add(activity)
                 added.append(activity)
         if added:
-            warnings.append(
+            message = (
                 f"Dijadikan aktivitas {side} walau di bawah min_frequency: "
                 f"{_named(added, names)}. Tanpa ini aktivitasnya terputus dari model."
             )
+            notices.append(Notice(message, activities=added))
 
 
 def _reachable(roots: Iterable[str], links: Iterable[Link]) -> set[str]:
@@ -402,41 +422,55 @@ def analyse_side(
     return Side(activity, kind, measures, groups, conflicts)
 
 
-def _gateway_warnings(sides: list[Side], links: list[Link]) -> list[str]:
-    warnings = []
-    conflicts = [
-        f"{m.first} dan {m.second} pada {side.kind} {side.activity}"
-        for side in sides
-        for m in side.conflicts
-    ]
-    if conflicts:
-        warnings.append(
-            f"Relasi AND/XOR tidak konsisten: {', '.join(limited(conflicts))}. "
-            "Pasangan ini dinilai AND, tetapi keduanya sama-sama XOR dengan "
-            "aktivitas lain sehingga terpaksa masuk satu grup XOR. Model tidak "
-            "mengizinkan keduanya terjadi bersamaan di titik itu, padahal log "
-            "menunjukkan sebaliknya."
-        )
+def _gateway_notices(sides: list[Side], links: list[Link]) -> list[Notice]:
+    conflicts = [(side, m) for side in sides for m in side.conflicts]
     sequential = [
-        f"{m.first} dan {m.second} pada {side.kind} {side.activity}"
+        (side, m)
         for side in sides
         for m in side.measures
         if m.is_and
         and ((m.first, m.second) in links or (m.second, m.first) in links)
     ]
-    if sequential:
-        warnings.append(
-            f"Dinilai AND padahal berurutan: {', '.join(limited(sequential))}. "
+    notices = []
+    for found, title, explanation in (
+        (
+            conflicts,
+            "Relasi AND/XOR tidak konsisten",
+            "Pasangan ini dinilai AND, tetapi keduanya sama-sama XOR dengan "
+            "aktivitas lain sehingga terpaksa masuk satu grup XOR. Model tidak "
+            "mengizinkan keduanya terjadi bersamaan di titik itu, padahal log "
+            "menunjukkan sebaliknya.",
+        ),
+        (
+            sequential,
+            "Dinilai AND padahal berurutan",
             "Rumus split/join hanya melihat seberapa sering dua aktivitas "
             "bersebelahan, jadi tidak bisa membedakan aktivitas paralel dari "
-            "aktivitas berurutan yang kadang dilompati."
-        )
-    return warnings
+            "aktivitas berurutan yang kadang dilompati.",
+        ),
+    ):
+        if found:
+            listing = ", ".join(
+                limited(
+                    f"{m.first} dan {m.second} pada {side.kind} {side.activity}"
+                    for side, m in found
+                )
+            )
+            mentioned = {
+                x for side, m in found for x in (side.activity, m.first, m.second)
+            }
+            notices.append(
+                Notice(f"{title}: {listing}. {explanation}", activities=ordered(mentioned))
+            )
+    return notices
 
 
 # --------------------------------------------------------------------------
 # Algoritma: konversi ke petri net
 # --------------------------------------------------------------------------
+
+SUBSCRIPTS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+
 
 @dataclass(frozen=True)
 class Silent:
@@ -475,11 +509,13 @@ def draft_petri_net(
         if not groups and needed:
             groups = [frozenset()]  # hanya terhubung ke source, sink, atau loop
         direction = "out" if kind == "split" else "in"
+        label = f"{direction}({activity})"
         ids = []
         for number, group in enumerate(groups, start=1):
             place_id = f"{direction}_{activity}_{number}"
-            members = "{" + ",".join(ordered(group)) + "}"
-            net.places[place_id] = f"{direction}_{activity}{members if group else ''}"
+            # Nomor hanya dipakai bila satu aktivitas punya beberapa grup AND.
+            suffix = str(number).translate(SUBSCRIPTS) if len(groups) > 1 else ""
+            net.places[place_id] = label + suffix
             for neighbour in group:
                 place_of[kind, activity, neighbour] = place_id
             ids.append(place_id)
@@ -543,7 +579,7 @@ def simplify(net: DraftNet) -> tuple[DraftNet, dict[str, str]]:
                 else:
                     replaced[target] = origin
                     if origin != "source":
-                        labels[origin] = _merged_label(origin, target)
+                        labels[origin] = f"p({silent.producer}→{silent.consumer})"
                 continue
         kept.append(silent)
 
@@ -560,11 +596,6 @@ def simplify(net: DraftNet) -> tuple[DraftNet, dict[str, str]]:
         ],
     )
     return simplified, replaced
-
-
-def _merged_label(origin: str, target: str) -> str:
-    # Id place berbentuk out_<aktivitas>_<nomor> dan in_<aktivitas>_<nomor>.
-    return f"p_({{{origin.split('_')[1]}}},{{{target.split('_')[1]}}})"
 
 
 def finish_petri_net(
@@ -688,7 +719,7 @@ def mine_heuristic(
             "dipilih dengan benar."
         )
         step = Step(id="stopped", title="Perhitungan dihentikan", explanation=message)
-        return result([step], PetriNet(), [message])
+        return result([step], PetriNet(), [MinerWarning(message=message)])
 
     graph = build_dependency_graph(facts, params, names)
     sides = {}
@@ -704,7 +735,10 @@ def mine_heuristic(
     simplified, replaced = simplify(draft)
     net, final_id = finish_petri_net(simplified, facts, names)
     _annotate_arcs(net, draft, replaced, final_id, facts)
-    graph_highlight = _graph_highlight(draft, replaced, final_id)
+    elements = _link_elements(draft, replaced, final_id)
+    graph_highlight = _to_highlight(
+        {item: None for found in elements.values() for item in found}, net
+    )
 
     steps = [
         _frequency_step(facts, params, graph),
@@ -720,7 +754,11 @@ def mine_heuristic(
     return result(
         steps,
         net,
-        graph.warnings + _gateway_warnings(list(sides.values()), graph.links),
+        [
+            _resolve(notice, elements, net)
+            for notice in graph.notices
+            + _gateway_notices(list(sides.values()), graph.links)
+        ],
         **Counter(d.status for d in graph.decisions),
     )
 
@@ -741,28 +779,51 @@ def _named(aliases: Iterable[str], names: dict[str, str]) -> str:
     return ", ".join(limited(f"{a} ({names[a]})" for a in ordered(aliases)))
 
 
-def _graph_highlight(
-    draft: DraftNet,
-    replaced: dict[str, str],
-    final_id: dict[str, str],
-) -> Highlight:
-    """Bagian petri net yang mewakili arc dependency graph yang diterima."""
-    places, silents, arcs = {}, [], {}
+def _link_elements(
+    draft: DraftNet, replaced: dict[str, str], final_id: dict[str, str]
+) -> dict[Link, list[str]]:
+    """Id place, τ, dan arc yang mewakili setiap arc dependency graph."""
+    elements: dict[Link, list[str]] = {}
     for silent in draft.silents:
         a, b = silent.producer, silent.consumer
         if a is None or b is None:
             continue  # penghubung source atau sink
         origins = [final_id[replaced.get(p, p)] for p in silent.inputs]
         targets = [final_id[replaced.get(p, p)] for p in silent.outputs]
-        places |= dict.fromkeys(origins + targets)
         chain = [(transition_id(a), p) for p in origins]
         chain += [(p, transition_id(b)) for p in targets]
+        found = origins + targets
         if origins != targets:  # τ tidak dihapus saat penyederhanaan
-            silents.append(silent.id)
+            found.append(silent.id)
             chain += [(p, silent.id) for p in origins]
             chain += [(silent.id, p) for p in targets]
-        arcs |= dict.fromkeys(make_arc(*pair).id for pair in chain)
-    return Highlight(places=list(places), transitions=silents, arcs=list(arcs))
+        elements[a, b] = found + [make_arc(*pair).id for pair in chain]
+    return elements
+
+
+def _to_highlight(ids: Iterable[str], net: PetriNet) -> Highlight:
+    wanted = set(ids)
+    return Highlight(
+        places=[p.id for p in net.places if p.id in wanted],
+        transitions=[t.id for t in net.transitions if t.id in wanted],
+        arcs=[a.id for a in net.arcs if a.id in wanted],
+    )
+
+
+def _resolve(
+    notice: Notice, elements: dict[Link, list[str]], net: PetriNet
+) -> MinerWarning:
+    """Cari elemen petri net untuk sebuah peringatan.
+
+    Elemen yang juga dipakai arc lain, misalnya place output bersama pada XOR,
+    tidak diikutkan supaya jalur utama tidak ikut ditandai bermasalah.
+    """
+    shared = {
+        item for link, ids in elements.items() if link not in notice.links for item in ids
+    }
+    related = {item for link in notice.links for item in elements[link]} - shared
+    related |= {transition_id(a) for a in notice.activities}
+    return MinerWarning(message=notice.message, related=_to_highlight(related, net))
 
 
 # --------------------------------------------------------------------------
@@ -889,7 +950,7 @@ def _worked_examples(facts: LogFacts, names: dict[str, str]) -> list[str]:
             f"({integer(forward)} − {integer(backward)}) / "
             f"({integer(forward)} + {integer(backward)} + 1) = "
             f"{integer(forward - backward)} / {integer(forward + backward + 1)} "
-            f"≈ {decimal(dependency(follows, a, b), 5)}."
+            f"≈ {decimal(dependency(follows, a, b), 5).lstrip('≈')}."
         )
 
     ranked = sorted(values, key=lambda link: (-follows[link], _link_key(link)))
@@ -1196,7 +1257,10 @@ def _conversion_step(before: DraftNet, after: DraftNet, net: PetriNet) -> Step:
             "b tanpa mewakili aktivitas nyata. Place source dan sink dihubungkan ke "
             "aktivitas awal dan akhir dengan cara yang sama. Setelah itu τ yang "
             "hanya meneruskan token dihapus dan kedua place-nya digabung. τ yang "
-            "tersisa memang diperlukan, misalnya untuk menyatakan pilihan (XOR)."
+            "tersisa memang diperlukan, misalnya untuk menyatakan pilihan (XOR). Nama "
+            "place: p(a→b) adalah hasil penggabungan di antara a dan b, out(a) place "
+            "output grup cabang a, dan in(f) place input grup cabang f; "
+            "angka kecil seperti out(d)₂ membedakan beberapa grup pada aktivitas yang sama."
         ),
         formula=(
             "τ dihapus ⇔ τ satu-satunya konsumen place asal dan satu-satunya "

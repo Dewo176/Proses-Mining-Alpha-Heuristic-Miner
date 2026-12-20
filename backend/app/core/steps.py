@@ -81,12 +81,18 @@ class Step(_Strict):
     highlight: Highlight = Field(default_factory=Highlight)
 
 
+class MinerWarning(_Strict):
+    message: str
+    # Elemen petri net yang disebut di pesan; kosong bila tidak ada.
+    related: Highlight = Field(default_factory=Highlight)
+
+
 class MinerResult(_Strict):
     algorithm: str
     aliases: dict[str, str]  # alias -> nama asli aktivitas
     steps: list[Step]
     petri_net: PetriNet
-    warnings: list[str]
+    warnings: list[MinerWarning]
     stats: dict[str, bool | int | float]
 
 
@@ -139,8 +145,7 @@ def sets(**items: Iterable[str]) -> SetsBlock:
 def decimal(value: float, digits: int = 3) -> str:
     """Format desimal gaya Indonesia: 0.615 menjadi 0,615."""
     text = f"{value:.{digits}f}"
-    if abs(value) < 1 and text.lstrip("-") == f"{1:.{digits}f}":
-        # Dependency tidak pernah tepat 1, jadi jangan dibulatkan menjadi 1.
-        limit = f"0,{'9' * digits}"
-        return f">{limit}" if value > 0 else f"<-{limit}"
-    return text.replace(".", ",")
+    # Dependency tidak pernah tepat 1. Tanda ">" sengaja tidak dipakai karena di
+    # process mining artinya relasi directly-follows.
+    rounded_to_one = abs(value) < 1 and text.lstrip("-") == f"{1:.{digits}f}"
+    return ("≈" if rounded_to_one else "") + text.replace(".", ",")

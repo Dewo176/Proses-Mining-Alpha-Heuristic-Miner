@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ApiError, mineAlpha, mineHeuristic } from '../../api/client'
 import type { Dataset, HeuristicSettings, MinerResult } from '../../api/types'
 import { ErrorPanel } from '../../components/ErrorPanel'
@@ -30,6 +30,8 @@ export function Workspace({ dataset, onChangeDataset }: Props) {
   const [overrides, setOverrides] = useState<Partial<HeuristicSettings>>({})
   const [stepIndex, setStepIndex] = useState(0)
   const [showAll, setShowAll] = useState(false)
+  const [selectedWarning, setSelectedWarning] = useState<string | null>(null)
+  const netRef = useRef<HTMLDivElement>(null)
 
   const id = dataset.dataset_id
   const settings = useDebouncedValue(overrides, 300)
@@ -50,10 +52,23 @@ export function Workspace({ dataset, onChangeDataset }: Props) {
 
   // Jumlah langkah bisa berubah bila perhitungan dihentikan batas pengaman.
   const activeIndex = result ? Math.min(stepIndex, result.steps.length - 1) : 0
+  // Peringatan yang diklik didahulukan dari sorotan langkah.
+  const warning = result?.warnings.find(({ message }) => message === selectedWarning)
+  const stepHighlight = showAll ? undefined : result?.steps[activeIndex].highlight
 
   function changeMethod(next: Method) {
     setMethod(next)
-    setStepIndex(0)
+    changeStep(0)
+  }
+
+  function changeStep(index: number) {
+    setStepIndex(index)
+    setSelectedWarning(null)
+  }
+
+  function toggleWarning(message: string) {
+    setSelectedWarning(message === selectedWarning ? null : message)
+    netRef.current?.scrollIntoView({ block: 'nearest' })
   }
 
   return (
@@ -143,21 +158,29 @@ export function Workspace({ dataset, onChangeDataset }: Props) {
             )}
             {result && (
               <div aria-busy={query.isPlaceholderData} className="space-y-3">
-                <WarningPanel key={method} warnings={result.warnings} />
+                <WarningPanel
+                  key={method}
+                  autoCollapse
+                  warnings={result.warnings}
+                  selected={selectedWarning}
+                  onSelect={toggleWarning}
+                />
                 {/* Menempel di atas supaya sorotan tetap terlihat saat membaca langkah. */}
                 <div
+                  ref={netRef}
                   className={`z-10 h-[55vh] min-h-80 bg-canvas ${showAll ? '' : 'tall:sticky tall:top-0'}`}
                 >
                   <PetriNetView
                     net={result.petri_net}
-                    highlight={showAll ? undefined : result.steps[activeIndex].highlight}
+                    highlight={warning?.related ?? stepHighlight}
+                    warnings={result.warnings}
                     exportName={`petri-net-${method}`}
                   />
                 </div>
                 <StepViewer
                   steps={result.steps}
                   activeIndex={activeIndex}
-                  onActiveIndexChange={setStepIndex}
+                  onActiveIndexChange={changeStep}
                   showAll={showAll}
                   onShowAllChange={setShowAll}
                 />

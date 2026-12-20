@@ -17,7 +17,8 @@ describe('toElements', () => {
       const cy = load(result.petri_net)
       const ids = [...places, ...transitions, ...arcs].map((element) => element.id)
       expect(cy.elements().map((element) => element.id())).toEqual(ids)
-      for (const { highlight } of result.steps) {
+      const mentioned = result.warnings.map((warning) => warning.related)
+      for (const highlight of [...result.steps.map((step) => step.highlight), ...mentioned]) {
         const highlighted = [...highlight.places, ...highlight.transitions, ...highlight.arcs]
         expect(highlighted.filter((id) => cy.getElementById(id).empty())).toEqual([])
       }

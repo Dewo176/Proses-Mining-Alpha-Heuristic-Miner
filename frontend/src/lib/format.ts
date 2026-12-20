@@ -18,12 +18,10 @@ export function formatDecimal(value: number, digits = 3): string {
   }).format(value)
 }
 
-/** Seperti formatDecimal, tetapi tidak membulatkan ke 1 (sama dengan backend). */
+/** Seperti formatDecimal, dengan tanda ≈ bila dibulatkan ke 1 (sama dengan backend). */
 export function formatDependency(value: number): string {
-  if (Math.abs(value) < 1 && Math.abs(value).toFixed(3) === '1.000') {
-    return value > 0 ? '>0,999' : '<-0,999'
-  }
-  return formatDecimal(value)
+  const roundedToOne = Math.abs(value) < 1 && Math.abs(value).toFixed(3) === '1.000'
+  return (roundedToOne ? '≈' : '') + formatDecimal(value)
 }
 
 /** Angka di tabel: bilangan bulat dengan titik ribuan, pecahan dengan koma. */

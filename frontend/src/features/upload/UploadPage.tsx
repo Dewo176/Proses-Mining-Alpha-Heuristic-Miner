@@ -141,7 +141,7 @@ function UploadSummary({ dataset, onContinue, onReset }: SummaryProps) {
           </button>
         </div>
       </section>
-      <WarningPanel title="Peringatan data" warnings={warnings} />
+      <WarningPanel title="Peringatan data" warnings={warnings.map((message) => ({ message }))} />
     </>
   )
 }

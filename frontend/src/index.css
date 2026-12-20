@@ -12,6 +12,7 @@
   --color-canvas: #f1f5f9;
   --color-accent: #1d4ed8;
   --color-accent-soft: #dbeafe;
+  --color-problem: #ea580c; /* sama dengan PROBLEM di PetriNetView.tsx */
 }
 
 @layer base {

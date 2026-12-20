@@ -322,16 +322,16 @@
         "arcs": [
           "t_a->p1",
           "p2->t_b",
-          "p1->tau_a_b",
-          "tau_a_b->p2",
-          "p5->t_d",
-          "p1->tau_a_d",
-          "tau_a_d->p5",
           "t_b->p3",
           "p4->t_c",
+          "p5->t_d",
+          "t_d->p6",
+          "p1->tau_a_b",
+          "tau_a_b->p2",
+          "p1->tau_a_d",
+          "tau_a_d->p5",
           "p3->tau_b_c",
           "tau_b_c->p4",
-          "t_d->p6",
           "p6->tau_d_c",
           "tau_d_c->p4"
         ]
@@ -411,9 +411,9 @@
         "places": [
           "p1",
           "p2",
-          "p5",
           "p3",
           "p4",
+          "p5",
           "p6"
         ],
         "transitions": [
@@ -429,16 +429,16 @@
         "arcs": [
           "t_a->p1",
           "p2->t_b",
-          "p1->tau_a_b",
-          "tau_a_b->p2",
-          "p5->t_d",
-          "p1->tau_a_d",
-          "tau_a_d->p5",
           "t_b->p3",
           "p4->t_c",
+          "p5->t_d",
+          "t_d->p6",
+          "p1->tau_a_b",
+          "tau_a_b->p2",
+          "p1->tau_a_d",
+          "tau_a_d->p5",
           "p3->tau_b_c",
           "tau_b_c->p4",
-          "t_d->p6",
           "p6->tau_d_c",
           "tau_d_c->p4"
         ]
@@ -525,7 +525,7 @@
     {
       "id": "conversion",
       "title": "Konversi ke petri net",
-      "explanation": "Setiap aktivitas menjadi transition. Setiap grup cabang keluar mendapat satu place output dan setiap grup cabang masuk mendapat satu place input. Untuk setiap arc a → b dibuat silent transition τ(a,b), yaitu langkah bantu yang memindahkan token dari place output a ke place input b tanpa mewakili aktivitas nyata. Place source dan sink dihubungkan ke aktivitas awal dan akhir dengan cara yang sama. Setelah itu τ yang hanya meneruskan token dihapus dan kedua place-nya digabung. τ yang tersisa memang diperlukan, misalnya untuk menyatakan pilihan (XOR).",
+      "explanation": "Setiap aktivitas menjadi transition. Setiap grup cabang keluar mendapat satu place output dan setiap grup cabang masuk mendapat satu place input. Untuk setiap arc a → b dibuat silent transition τ(a,b), yaitu langkah bantu yang memindahkan token dari place output a ke place input b tanpa mewakili aktivitas nyata. Place source dan sink dihubungkan ke aktivitas awal dan akhir dengan cara yang sama. Setelah itu τ yang hanya meneruskan token dihapus dan kedua place-nya digabung. τ yang tersisa memang diperlukan, misalnya untuk menyatakan pilihan (XOR). Nama place: p(a→b) adalah hasil penggabungan di antara a dan b, out(a) place output grup cabang a, dan in(f) place input grup cabang f; angka kecil seperti out(d)₂ membedakan beberapa grup pada aktivitas yang sama.",
       "formula": "τ dihapus ⇔ τ satu-satunya konsumen place asal dan satu-satunya produsen place tujuan",
       "blocks": [
         {
@@ -573,36 +573,36 @@
             [
               "τ(source,a)",
               "source",
-              "in_a",
+              "in(a)",
               "dihapus"
             ],
             [
               "τ(a,b)",
-              "out_a{b,d}",
-              "in_b{a}",
+              "out(a)",
+              "in(b)",
               "dipertahankan"
             ],
             [
               "τ(a,d)",
-              "out_a{b,d}",
-              "in_d{a}",
+              "out(a)",
+              "in(d)",
               "dipertahankan"
             ],
             [
               "τ(b,c)",
-              "out_b{c}",
-              "in_c{b,d}",
+              "out(b)",
+              "in(c)",
               "dipertahankan"
             ],
             [
               "τ(d,c)",
-              "out_d{c}",
-              "in_c{b,d}",
+              "out(d)",
+              "in(c)",
               "dipertahankan"
             ],
             [
               "τ(c,sink)",
-              "out_c",
+              "out(c)",
               "sink",
               "dihapus"
             ]
@@ -689,32 +689,32 @@
       },
       {
         "id": "p1",
-        "label": "out_a{b,d}",
+        "label": "out(a)",
         "type": "normal"
       },
       {
         "id": "p2",
-        "label": "in_b{a}",
+        "label": "in(b)",
         "type": "normal"
       },
       {
         "id": "p3",
-        "label": "out_b{c}",
+        "label": "out(b)",
         "type": "normal"
       },
       {
         "id": "p4",
-        "label": "in_c{b,d}",
+        "label": "in(c)",
         "type": "normal"
       },
       {
         "id": "p5",
-        "label": "in_d{a}",
+        "label": "in(d)",
         "type": "normal"
       },
       {
         "id": "p6",
-        "label": "out_d{c}",
+        "label": "out(d)",
         "type": "normal"
       },
       {

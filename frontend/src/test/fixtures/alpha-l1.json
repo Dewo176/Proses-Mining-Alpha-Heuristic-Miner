@@ -11,38 +11,30 @@
     {
       "id": "event_log",
       "title": "Event log sebagai kumpulan trace",
-      "explanation": "Setiap case diringkas menjadi trace, yaitu urutan aktivitasnya menurut waktu. Supaya ringkas, nama aktivitas diganti alias huruf. Case dengan urutan yang sama digabung menjadi satu varian; angka setelah tanda ^ adalah jumlah case yang mengikuti varian itu.",
-      "formula": "L = [σ₁^n₁, σ₂^n₂, ...]",
+      "explanation": "Setiap case diringkas menjadi trace, yaitu urutan aktivitasnya menurut waktu. Supaya ringkas, nama aktivitas diganti alias huruf. Case dengan urutan yang sama digabung menjadi satu varian. Misalnya, ⟨a,b,c,d⟩ × 3 berarti urutan itu diikuti oleh 3 case.",
+      "formula": "L = [σ₁ × n₁, σ₂ × n₂, ...]",
       "blocks": [
-        {
-          "type": "text",
-          "content": "L = [<a,b,c,d>^3, <a,c,b,d>^2, <a,e,d>^1]"
-        },
         {
           "type": "table",
           "caption": "Varian dari yang paling sering",
           "columns": [
-            "No",
-            "Trace",
+            "Varian",
             "Jumlah case",
             "Persentase"
           ],
           "rows": [
             [
-              1,
-              "<a,b,c,d>",
+              "⟨a,b,c,d⟩",
               3,
               "50,00%"
             ],
             [
-              2,
-              "<a,c,b,d>",
+              "⟨a,c,b,d⟩",
               2,
               "33,33%"
             ],
             [
-              3,
-              "<a,e,d>",
+              "⟨a,e,d⟩",
               1,
               "16,67%"
             ]
@@ -152,7 +144,7 @@
       "id": "directly_follows",
       "title": "Relasi directly-follows (a > b)",
       "explanation": "a > b berarti ada trace yang di dalamnya b terjadi tepat setelah a. Frekuensinya ditampilkan sebagai informasi saja: Alpha Miner hanya melihat apakah relasi itu ADA atau TIDAK. Pasangan yang muncul satu kali diperlakukan sama dengan pasangan yang muncul ribuan kali. Inilah sebabnya Alpha Miner peka terhadap noise.",
-      "formula": "a > b  ⇔  ∃σ = <t₁,...,tₙ> ∈ L, ∃i: tᵢ = a dan tᵢ₊₁ = b",
+      "formula": "a > b  ⇔  ∃σ = ⟨t₁,...,tₙ⟩ ∈ L, ∃i: tᵢ = a dan tᵢ₊₁ = b",
       "blocks": [
         {
           "type": "table",
@@ -513,8 +505,8 @@
     {
       "id": "places",
       "title": "Menentukan place (P_L)",
-      "explanation": "Setiap pasangan (A,B) di Y_L menjadi satu place p_(A,B): terisi token setelah salah satu aktivitas A selesai, dan tokennya dipakai oleh salah satu aktivitas B. Ditambah dua place khusus: i_L sebagai titik awal proses dan o_L sebagai titik akhir.",
-      "formula": "P_L = {p_(A,B) | (A,B)∈Y_L} ∪ {i_L, o_L}",
+      "explanation": "Setiap pasangan (A,B) di Y_L menjadi satu place p(A,B): terisi token setelah salah satu aktivitas A selesai, dan tokennya dipakai oleh salah satu aktivitas B. Ditambah dua place khusus: i_L sebagai titik awal proses dan o_L sebagai titik akhir. Nama place mengikuti isinya: p({a},{b,e}) berarti place di antara a dan pilihan b atau e.",
+      "formula": "P_L = {p(A,B) | (A,B)∈Y_L} ∪ {i_L, o_L}",
       "blocks": [
         {
           "type": "table",
@@ -534,25 +526,25 @@
             ],
             [
               "p1",
-              "p_({a},{b,e})",
+              "p({a},{b,e})",
               "a",
               "b, e"
             ],
             [
               "p2",
-              "p_({a},{c,e})",
+              "p({a},{c,e})",
               "a",
               "c, e"
             ],
             [
               "p3",
-              "p_({b,e},{d})",
+              "p({b,e},{d})",
               "b, e",
               "d"
             ],
             [
               "p4",
-              "p_({c,e},{d})",
+              "p({c,e},{d})",
               "c, e",
               "d"
             ],
@@ -582,8 +574,8 @@
     {
       "id": "arcs",
       "title": "Menghubungkan place dan transition (F_L)",
-      "explanation": "Untuk setiap place p_(A,B), tarik panah dari semua aktivitas A ke place itu, lalu dari place itu ke semua aktivitas B. Terakhir, i_L dihubungkan ke semua aktivitas awal (T_I) dan semua aktivitas akhir (T_O) dihubungkan ke o_L.",
-      "formula": "F_L = {(a,p_(A,B)) | (A,B)∈Y_L, a∈A} ∪ {(p_(A,B),b) | (A,B)∈Y_L, b∈B} ∪ {(i_L,t) | t∈T_I} ∪ {(t,o_L) | t∈T_O}",
+      "explanation": "Untuk setiap place p(A,B), tarik panah dari semua aktivitas A ke place itu, lalu dari place itu ke semua aktivitas B. Terakhir, i_L dihubungkan ke semua aktivitas awal (T_I) dan semua aktivitas akhir (T_O) dihubungkan ke o_L.",
+      "formula": "F_L = {(a,p(A,B)) | (A,B)∈Y_L, a∈A} ∪ {(p(A,B),b) | (A,B)∈Y_L, b∈B} ∪ {(i_L,t) | t∈T_I} ∪ {(t,o_L) | t∈T_O}",
       "blocks": [
         {
           "type": "sets",
@@ -592,18 +584,18 @@
               "label": "F_L",
               "value": [
                 "(i_L, a)",
-                "(a, p_({a},{b,e}))",
-                "(p_({a},{b,e}), b)",
-                "(p_({a},{b,e}), e)",
-                "(a, p_({a},{c,e}))",
-                "(p_({a},{c,e}), c)",
-                "(p_({a},{c,e}), e)",
-                "(b, p_({b,e},{d}))",
-                "(e, p_({b,e},{d}))",
-                "(p_({b,e},{d}), d)",
-                "(c, p_({c,e},{d}))",
-                "(e, p_({c,e},{d}))",
-                "(p_({c,e},{d}), d)",
+                "(a, p({a},{b,e}))",
+                "(p({a},{b,e}), b)",
+                "(p({a},{b,e}), e)",
+                "(a, p({a},{c,e}))",
+                "(p({a},{c,e}), c)",
+                "(p({a},{c,e}), e)",
+                "(b, p({b,e},{d}))",
+                "(e, p({b,e},{d}))",
+                "(p({b,e},{d}), d)",
+                "(c, p({c,e},{d}))",
+                "(e, p({c,e},{d}))",
+                "(p({c,e},{d}), d)",
                 "(d, o_L)"
               ]
             }
@@ -712,22 +704,22 @@
       },
       {
         "id": "p1",
-        "label": "p_({a},{b,e})",
+        "label": "p({a},{b,e})",
         "type": "normal"
       },
       {
         "id": "p2",
-        "label": "p_({a},{c,e})",
+        "label": "p({a},{c,e})",
         "type": "normal"
       },
       {
         "id": "p3",
-        "label": "p_({b,e},{d})",
+        "label": "p({b,e},{d})",
         "type": "normal"
       },
       {
         "id": "p4",
-        "label": "p_({c,e},{d})",
+        "label": "p({c,e},{d})",
         "type": "normal"
       },
       {
