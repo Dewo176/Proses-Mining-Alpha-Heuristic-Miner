@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { Core, NodeSingular } from 'cytoscape'
+import { execFileSync } from 'node:child_process'
+import { statSync } from 'node:fs'
 import path from 'node:path'
 
 const DATASET = path.resolve('../backend/data/Insurance_claims_event_log.csv')
@@ -199,6 +201,83 @@ test('alur demo: upload, Alpha Miner, lalu Heuristic Miner', async ({ page }) =>
   await expect(page.getByText('Segera hadir')).toBeVisible()
 
   expect(problems).toEqual([])
+})
+
+/** Simpan PDF dari tombol ekspor, lalu render halaman yang diminta ke PNG. */
+async function exportPdf(page: Page, name: string, ...pages: string[]) {
+  const button = page.getByRole('button', { name: 'Ekspor PDF' })
+  await expect(button).toBeEnabled()
+  const download = page.waitForEvent('download')
+  await button.click()
+  await expect(page.getByRole('button', { name: 'Membuat PDF...' })).toBeDisabled()
+  const file = await download
+  const target = `test-results/${name}.pdf`
+  await file.saveAs(target)
+  await expect(button).toBeEnabled()
+  const output = execFileSync(
+    path.resolve('../backend/.venv/Scripts/python'),
+    ['e2e/render_pdf_pages.py', target, `test-results/${name}`, ...pages],
+    { encoding: 'utf-8' },
+  )
+  const report = JSON.parse(output) as { pages: number; files: string[] }
+  console.log(`${name}: ${report.pages} halaman, ${Math.round(statSync(target).size / 1024)} KB`)
+  return { ...report, filename: file.suggestedFilename() }
+}
+
+test('ekspor PDF untuk kedua metode', async ({ page }) => {
+  await uploadInsurance(page)
+  await page.getByRole('button', { name: 'Lanjut ke analisis' }).click({ timeout: 60_000 })
+  const visualState = () =>
+    onGraph(page, (cy) => [
+      cy.elements().map((e) => `${e.id()} ${[...e.classes()].sort()} ${e.selected()}`),
+      cy.zoom(),
+      cy.pan(),
+    ])
+
+  await page.getByRole('button', { name: 'Heuristic Miner' }).click()
+  await expect(petriNet(page)).toHaveAccessibleName('Petri net: 7 place, 6 transition, 12 arc')
+  const heuristic = await exportPdf(
+    page,
+    '15-heuristic',
+    'petri-net=Angka di dalam kotak',
+    'dependency-matrix=Contoh 1, arc utama',
+    'seleksi-arc=5. Seleksi arc',
+  )
+  expect(heuristic.pages).toBeGreaterThan(3)
+  expect(heuristic.filename).toMatch(
+    /^process-mining_heuristic_Insurance_claims_event_log_\d{4}-\d\d-\d\d\.pdf$/,
+  )
+
+  // Net yang rumit, dengan parameter yang diubah pengguna
+  await page.getByLabel('Frekuensi minimal').press('Home')
+  await expect(page.getByText('Minimal 0 kali dari 30.000 case')).toBeVisible()
+  await exportPdf(page, '15-heuristic-0', 'petri-net=Angka di dalam kotak')
+
+  // Alpha, saat ada sorotan dan transition terpilih: keduanya harus kembali.
+  await page.getByRole('button', { name: 'Alpha Miner' }).click()
+  await expect(petriNet(page)).toHaveAccessibleName('Petri net: 6 place, 6 transition, 12 arc')
+  const position = await onGraph(page, (cy) => cy.getElementById('t_c').renderedPosition())
+  await petriNet(page).click({ position })
+  await page.getByRole('button', { name: 'Transition tanpa place input' }).click()
+  expect(await idsOf(page, '.highlighted')).toEqual(['t_e'])
+  const before = await visualState()
+  const alpha = await exportPdf(
+    page,
+    '15-alpha',
+    'petri-net=Angka di dalam kotak',
+    'footprint=4. Footprint matrix',
+    'diagnostik=10. Diagnostik',
+  )
+  expect(alpha.pages).toBeGreaterThan(3)
+  expect(alpha.filename).toContain('process-mining_alpha_')
+  expect(await visualState()).toEqual(before)
+
+  // Server mati di tengah jalan
+  await page.route('**/export/pdf', (route) => route.abort())
+  await page.getByRole('button', { name: 'Ekspor PDF' }).click()
+  await expect(page.getByRole('alert')).toContainText('Ekspor PDF gagal')
+  await expect(page.getByRole('alert')).toContainText('Tidak bisa terhubung ke server')
+  await screenshot(page, '16-ekspor-gagal')
 })
 
 test('CSV tanpa kolom timestamp memunculkan form mapping', async ({ page }) => {

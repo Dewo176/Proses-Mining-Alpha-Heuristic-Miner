@@ -12,6 +12,12 @@ _MESSAGES = {
     "int_parsing": "harus berupa bilangan bulat",
     "int_from_float": "harus berupa bilangan bulat",
     "bool_parsing": "harus true atau false",
+    "float_type": "harus berupa angka",
+    "int_type": "harus berupa bilangan bulat",
+    "bool_type": "harus true atau false",
+    "string_type": "harus berupa teks",
+    "dict_type": "harus berupa objek JSON",
+    "literal_error": "tidak dikenal, pilihannya {expected}",
     "missing": "wajib diisi",
     "extra_forbidden": "tidak dikenal",
 }
@@ -27,8 +33,11 @@ async def handle_request_error(
 
 
 def _describe(error: dict) -> str:
+    if error["type"] == "json_invalid":
+        return "Isi request bukan JSON yang valid."
     template = _MESSAGES.get(error["type"], "nilainya tidak valid")
-    message = f"Parameter '{error['loc'][-1]}' {template.format(**error.get('ctx', {}))}"
+    detail = template.format(**error.get("ctx", {})).replace("' or '", "' atau '")
+    message = f"Parameter '{error['loc'][-1]}' {detail}"
     if error["type"] in ("missing", "extra_forbidden"):
         return f"{message}."
-    return f"{message} (dikirim: {error.get('input')})."
+    return f"{message} (dikirim: {str(error.get('input'))[:100]})."

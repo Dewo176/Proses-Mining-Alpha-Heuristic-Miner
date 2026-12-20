@@ -1,11 +1,12 @@
 import cytoscape, { type Core, type EdgeSingular, type StylesheetJson } from 'cytoscape'
 import dagre from 'cytoscape-dagre'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import type { Highlight, MinerWarning, PetriNet } from '../api/types'
+import { downloadBlob } from '../lib/download'
 import { formatInteger } from '../lib/format'
 import { PetriNetLegend } from './PetriNetLegend'
 import { TOKEN_IMAGE, toElements } from './petriNetElements'
-import { collidingLabels, layoutSpacing, type Box } from './petriNetLayout'
+import { collidingLabels, exportScale, layoutSpacing, type Box } from './petriNetLayout'
 
 cytoscape.use(dagre)
 
@@ -43,8 +44,8 @@ const STYLE = [
     },
   },
   {
-    // Label place lain hanya tampil bila disorot atau ditunjuk mouse.
-    selector: '.source, .sink, .place.highlighted, .place.hovered',
+    // Label place lain hanya tampil bila disorot, ditunjuk mouse, atau diekspor.
+    selector: '.source, .sink, .place.highlighted, .place.hovered, .place.exported',
     style: { label: 'data(label)' },
   },
   {
@@ -139,7 +140,13 @@ const STYLE = [
   { selector: 'node:selected', style: { 'border-color': ACCENT, 'border-width': 6 } },
 ] as unknown as StylesheetJson
 
+export interface PetriNetHandle {
+  /** PNG base64 seluruh petri net tanpa sorotan, atau null bila kosong. */
+  capture: () => string | null
+}
+
 interface Props {
+  ref?: Ref<PetriNetHandle>
   net: PetriNet
   /** Elemen yang ditonjolkan; sisanya diredupkan. Kosong berarti tampil normal. */
   highlight?: Highlight
@@ -149,7 +156,7 @@ interface Props {
   exportName: string
 }
 
-export function PetriNetView({ net, highlight, warnings, exportName }: Props) {
+export function PetriNetView({ ref, net, highlight, warnings, exportName }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const cyRef = useRef<Core | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -224,6 +231,8 @@ export function PetriNetView({ net, highlight, warnings, exportName }: Props) {
     })
   }, [net, warnings])
 
+  useImperativeHandle(ref, () => ({ capture: () => captureForPdf(cyRef.current) }), [])
+
   function zoomBy(factor: number) {
     const cy = cyRef.current
     cy?.zoom({
@@ -234,13 +243,7 @@ export function PetriNetView({ net, highlight, warnings, exportName }: Props) {
 
   function downloadPng() {
     const blob = cyRef.current?.png({ full: true, scale: 2, bg: '#ffffff', output: 'blob' })
-    if (!blob) return
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `${exportName}.png`
-    link.click()
-    URL.revokeObjectURL(url)
+    if (blob) downloadBlob(blob, `${exportName}.png`)
   }
 
   const silentCount = net.transitions.filter((t) => t.silent).length
@@ -304,6 +307,35 @@ function fit(cy: Core) {
       y: FIT_MARGIN.top + height / 2 - (zoom * (box.y1 + box.y2)) / 2,
     },
   })
+}
+
+/**
+ * Sorotan dilepas hanya selama gambar dibuat. Semuanya berjalan dalam satu
+ * giliran JavaScript, jadi layar tidak berkedip. `full` menggambar seluruh graf
+ * tanpa bergantung pada zoom, jadi posisi yang sedang dilihat tidak diubah.
+ */
+function captureForPdf(cy: Core | null): string | null {
+  if (!cy || cy.elements().empty()) return null
+  const marks = ['highlighted', 'dimmed', 'hovered'].map(
+    (name) => [name, cy.$(`.${name}`)] as const,
+  )
+  const selected = cy.$(':selected')
+  cy.batch(() => {
+    marks.forEach(([name, elements]) => elements.removeClass(name))
+    selected.unselect()
+    // Di PDF tidak ada mouse untuk memunculkan nama place.
+    cy.$('.place').addClass('exported')
+  })
+  try {
+    const { w, h } = cy.elements().boundingBox()
+    return cy.png({ full: true, scale: exportScale(w, h), bg: 'white', output: 'base64' })
+  } finally {
+    cy.batch(() => {
+      cy.$('.place').removeClass('exported')
+      selected.select()
+      marks.forEach(([name, elements]) => elements.addClass(name))
+    })
+  }
 }
 
 function hideCollidingLabels(cy: Core) {

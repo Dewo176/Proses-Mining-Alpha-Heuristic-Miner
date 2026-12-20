@@ -14,6 +14,8 @@ app.add_middleware(
     allow_origins=["http://localhost:5173"],
     allow_methods=["*"],
     allow_headers=["*"],
+    # Supaya frontend bisa membaca nama file PDF.
+    expose_headers=["Content-Disposition"],
 )
 
 app.add_exception_handler(RequestValidationError, handle_request_error)

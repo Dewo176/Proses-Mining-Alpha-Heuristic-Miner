@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { collidingLabels, layoutSpacing, type Box } from './petriNetLayout'
+import { collidingLabels, exportScale, layoutSpacing, type Box } from './petriNetLayout'
 
 const box = (x: number, y: number, width = 10, height = 10): Box => ({
   x1: x,
@@ -26,4 +26,13 @@ it('memberi ruang lebih pada net bercabang daripada net kecil', () => {
   const [small, branching] = [layoutSpacing(25), layoutSpacing(60)]
   expect(branching.nodeSep).toBeGreaterThan(small.nodeSep)
   expect(branching.edgeSep).toBeGreaterThan(small.edgeSep)
+})
+
+it('mengecilkan gambar ekspor hanya bila petri net sangat besar', () => {
+  expect(exportScale(2000, 400)).toBe(3)
+  for (const [width, height] of [[10_000, 10_000], [40_000, 100]]) {
+    const scale = exportScale(width, height)
+    expect(width * scale * height * scale).toBeLessThanOrEqual(50_000_000)
+    expect(width * scale).toBeLessThanOrEqual(16_000)
+  }
 })

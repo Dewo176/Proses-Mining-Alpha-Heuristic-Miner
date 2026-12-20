@@ -1,12 +1,13 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
-import { ApiError, mineAlpha, mineHeuristic } from '../../api/client'
+import { ApiError, exportPdf, mineAlpha, mineHeuristic } from '../../api/client'
 import type { Dataset, HeuristicSettings, MinerResult } from '../../api/types'
 import { ErrorPanel } from '../../components/ErrorPanel'
-import { PetriNetView } from '../../components/PetriNetView'
+import { PetriNetView, type PetriNetHandle } from '../../components/PetriNetView'
 import { StepViewer } from '../../components/StepViewer'
 import { SummaryChips } from '../../components/SummaryChips'
 import { WarningPanel } from '../../components/WarningPanel'
+import { downloadBlob } from '../../lib/download'
 import { useDebouncedValue } from '../../lib/useDebouncedValue'
 import { ParameterPanel } from './ParameterPanel'
 
@@ -32,6 +33,7 @@ export function Workspace({ dataset, onChangeDataset }: Props) {
   const [showAll, setShowAll] = useState(false)
   const [selectedWarning, setSelectedWarning] = useState<string | null>(null)
   const netRef = useRef<HTMLDivElement>(null)
+  const viewRef = useRef<PetriNetHandle>(null)
 
   const id = dataset.dataset_id
   const settings = useDebouncedValue(overrides, 300)
@@ -49,6 +51,18 @@ export function Workspace({ dataset, onChangeDataset }: Props) {
   })
   const query = method === 'alpha' ? alpha : heuristic
   const result: MinerResult | undefined = query.data
+  const report = useMutation({
+    mutationFn: async () =>
+      exportPdf(
+        id,
+        method,
+        method === 'heuristic' ? settings : {},
+        viewRef.current?.capture() ?? null,
+      ),
+    onSuccess: ({ blob, filename }) => downloadBlob(blob, filename),
+  })
+  // Selama slider digeser, gambar di layar belum sesuai dengan parameternya.
+  const isSettled = !query.isFetching && (method === 'alpha' || settings === overrides)
 
   // Jumlah langkah bisa berubah bila perhitungan dihentikan batas pengaman.
   const activeIndex = result ? Math.min(stepIndex, result.steps.length - 1) : 0
@@ -58,6 +72,7 @@ export function Workspace({ dataset, onChangeDataset }: Props) {
 
   function changeMethod(next: Method) {
     setMethod(next)
+    report.reset()
     changeStep(0)
   }
 
@@ -77,9 +92,20 @@ export function Workspace({ dataset, onChangeDataset }: Props) {
         <div className="mx-auto flex max-w-[1800px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
           <h1 className="text-lg font-bold [overflow-wrap:anywhere]">{dataset.filename}</h1>
           <SummaryChips summary={dataset.summary} />
-          <button className="btn ml-auto" onClick={onChangeDataset}>
-            Ganti dataset
-          </button>
+          <div className="ml-auto flex gap-2">
+            {tab === 'model' && (
+              <button
+                className="btn-primary"
+                disabled={!result || !isSettled || report.isPending}
+                onClick={() => report.mutate()}
+              >
+                {report.isPending ? 'Membuat PDF...' : 'Ekspor PDF'}
+              </button>
+            )}
+            <button className="btn" onClick={onChangeDataset}>
+              Ganti dataset
+            </button>
+          </div>
         </div>
       </header>
 
@@ -130,6 +156,9 @@ export function Workspace({ dataset, onChangeDataset }: Props) {
           </p>
         ) : (
           <div role="tabpanel" className="space-y-3">
+            {report.error && (
+              <ErrorPanel title="Ekspor PDF gagal" errors={errorsOf(report.error)} />
+            )}
             {method === 'heuristic' && heuristic.data && (
               <ParameterPanel
                 overrides={overrides}
@@ -171,6 +200,7 @@ export function Workspace({ dataset, onChangeDataset }: Props) {
                   className={`z-10 h-[55vh] min-h-80 bg-canvas ${showAll ? '' : 'tall:sticky tall:top-0'}`}
                 >
                   <PetriNetView
+                    ref={viewRef}
                     net={result.petri_net}
                     highlight={warning?.related ?? stepHighlight}
                     warnings={result.warnings}
@@ -191,4 +221,9 @@ export function Workspace({ dataset, onChangeDataset }: Props) {
       </main>
     </>
   )
+}
+
+function errorsOf(error: Error): string[] {
+  if (error instanceof ApiError) return error.body.errors
+  return ['Gambar petri net tidak bisa dibuat. Muat ulang halaman, lalu coba lagi.']
 }

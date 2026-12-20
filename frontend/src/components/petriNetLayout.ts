@@ -33,3 +33,18 @@ export function collidingLabels(labels: Box[], nodes: Box[]): Set<number> {
 function overlaps(a: Box, b: Box): boolean {
   return a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2
 }
+
+const EXPORT_SCALE = 3
+/** Di bawah batas 50 juta piksel di backend/app/export/image.py. */
+const MAX_EXPORT_PIXELS = 40_000_000
+/** Canvas yang lebih panjang dari ini gagal digambar di sebagian browser. */
+const MAX_EXPORT_SIDE = 16_000
+
+/** Skala gambar untuk PDF, diperkecil bila petri net-nya sangat besar. */
+export function exportScale(width: number, height: number): number {
+  return Math.min(
+    EXPORT_SCALE,
+    Math.sqrt(MAX_EXPORT_PIXELS / (width * height)),
+    MAX_EXPORT_SIDE / Math.max(width, height),
+  )
+}
