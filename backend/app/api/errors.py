@@ -1,8 +1,12 @@
 """Pesan error request dalam Bahasa Indonesia."""
 
+import logging
+
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+
+logger = logging.getLogger("uvicorn.error")
 
 _MESSAGES = {
     "greater_than_equal": "nilainya minimal {ge}",
@@ -33,6 +37,23 @@ async def handle_request_error(
     return JSONResponse(
         status_code=422, content={"errors": [_describe(e) for e in exc.errors()]}
     )
+
+
+async def catch_unexpected_errors(request: Request, call_next):
+    """Bug di server tetap dijawab dengan JSON.
+
+    Tanpa ini jawaban 500 tidak melewati CORS, lalu browser melaporkannya
+    seolah-olah server mati.
+    """
+    try:
+        return await call_next(request)
+    except Exception:
+        logger.exception("Error tak terduga di %s", request.url.path)
+        message = (
+            "Terjadi kesalahan di server. Coba ulangi; bila tetap gagal, lihat "
+            "pesan di jendela Backend."
+        )
+        return JSONResponse(status_code=500, content={"errors": [message]})
 
 
 def _describe(error: dict) -> str:

@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "demo": "vite build && vite preview",
     "test": "node scripts/test.mjs",
     "test:e2e": "playwright test"
   },

@@ -561,4 +561,4 @@ def test_cache_drops_least_recently_used():
 def test_endpoint_unknown_dataset(client):
     response = client.get("/api/datasets/tidak-ada/mine/heuristic")
     assert response.status_code == 404
-    assert "tidak ditemukan" in response.json()["detail"]
+    assert "tidak ada di memori" in response.json()["detail"]

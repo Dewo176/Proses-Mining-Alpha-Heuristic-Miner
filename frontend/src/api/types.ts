@@ -28,6 +28,20 @@ export interface Dataset {
   filter: DatasetFilter | null
 }
 
+export interface Sample {
+  name: string
+  filename: string
+  title: string
+  description: string
+  /** false bila filenya belum disalin ke server. */
+  available: boolean
+}
+
+/** Asal sebuah dataset, supaya bisa dimuat lagi setelah server restart. */
+export type DatasetSource = ({ file: File } | { sample: string }) & {
+  mapping?: Record<ColumnRole, string>
+}
+
 export interface DatasetFilter {
   source_dataset_id: string
   criteria: FilterCriteria

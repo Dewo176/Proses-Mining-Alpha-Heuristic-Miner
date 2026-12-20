@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { collidingLabels, exportScale, layoutSpacing, pdfScale, type Box } from './petriNetLayout'
+import cytoscape from 'cytoscape'
+import { layOut } from './graphView'
+import {
+  collidingLabels,
+  countCrossings,
+  exportScale,
+  layoutSpacing,
+  pdfScale,
+  type Box,
+} from './petriNetLayout'
+import './petriNetStyle'
 
 const box = (x: number, y: number, width = 10, height = 10): Box => ({
   x1: x,
@@ -20,6 +30,38 @@ describe('collidingLabels', () => {
   it('tidak menganggap kotak yang hanya bersentuhan sebagai tabrakan', () => {
     expect(collidingLabels([box(0, 0), box(10, 0)], [box(0, 10)]).size).toBe(0)
   })
+})
+
+it('menggambar model L1 tanpa arc yang bersilangan', () => {
+  const arcs = 'i-a a-p1 a-p2 p1-b p1-e p2-c p2-e b-p3 e-p3 c-p4 e-p4 p3-d p4-d d-o'
+    .split(' ')
+    .map((arc) => arc.split('-'))
+  const nodes = ['i', 'o', 'p1', 'p2', 'p3', 'p4', 'a', 'b', 'c', 'd', 'e']
+  const cy = cytoscape({
+    headless: true,
+    styleEnabled: true,
+    elements: [
+      ...nodes.map((id) => ({ data: { id } })),
+      ...arcs.map(([source, target]) => ({ data: { source, target } })),
+    ],
+    style: [{ selector: 'node', style: { width: 100, height: 100 } }],
+  })
+  layOut(cy)
+  const lines = cy
+    .edges()
+    .map((edge): [cytoscape.Position, cytoscape.Position] => [
+      edge.source().position(),
+      edge.target().position(),
+    ])
+  expect(lines).toHaveLength(14)
+  expect(countCrossings(lines)).toBe(0)
+  cy.destroy()
+})
+
+it('menghitung persilangan, tetapi bukan ujung yang sama', () => {
+  const [a, b, c, d] = [[0, 0], [10, 10], [0, 10], [10, 0]].map(([x, y]) => ({ x, y }))
+  expect(countCrossings([[a, b], [c, d]])).toBe(1)
+  expect(countCrossings([[a, b], [a, d], [c, b]])).toBe(0)
 })
 
 it('memberi ruang lebih pada net bercabang daripada net kecil', () => {

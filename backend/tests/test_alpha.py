@@ -424,4 +424,4 @@ def test_endpoint_result_is_cached(client, upload, monkeypatch):
 def test_endpoint_unknown_dataset(client):
     response = client.get("/api/datasets/tidak-ada/mine/alpha")
     assert response.status_code == 404
-    assert "tidak ditemukan" in response.json()["detail"]
+    assert "tidak ada di memori" in response.json()["detail"]

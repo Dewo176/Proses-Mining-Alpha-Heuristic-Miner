@@ -1,0 +1,90 @@
+# Process Mining App
+
+Aplikasi web untuk mengekstrak petri net dari event log dengan **Alpha Miner** dan
+**Heuristic Miner**, lengkap dengan langkah perhitungannya, ekspor PDF, dan analisis bisnis.
+Tugas kelompok Process Mining, UTY. Semuanya berjalan di laptop sendiri; setelah dipasang,
+tidak butuh internet.
+
+## Kebutuhan sistem
+
+- Windows 10 atau 11
+- Python 3.11 atau lebih baru, 64-bit (diuji dengan 3.13)
+- Node.js 22.12 atau lebih baru (20.19 ke atas juga bisa)
+- Browser modern. Google Chrome dibutuhkan untuk test Playwright.
+- Port 8000 dan 5173 tidak dipakai program lain
+
+## Instalasi
+
+Sekali saja di setiap laptop, dengan internet. Dari folder utama proyek:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File setup.ps1
+```
+
+Skrip ini memeriksa versi Python dan Node, membuat virtual environment, lalu memasang semua
+paket dengan versi yang sama seperti saat diuji. Jalankan lagi setelah mengambil versi
+terbaru dari repo.
+
+Dataset asuransi tidak ikut di repo. Salin `Insurance_claims_event_log.csv` ke folder
+`backend\data\`. Tanpa file itu aplikasi tetap berjalan dengan dataset demo lainnya.
+
+## Menjalankan
+
+```powershell
+powershell -ExecutionPolicy Bypass -File start-demo.ps1
+```
+
+Tunggu sampai muncul **Siap untuk demo**, lalu browser terbuka di http://localhost:5173.
+Skrip ini sudah memuat dataset asuransi dan menghitung semua analisisnya, jadi tidak ada jeda
+panjang saat demo. Untuk berhenti, tutup jendela **Backend** dan **Frontend** di taskbar.
+
+Di halaman upload, pilih file sendiri atau tekan **Muat dataset contoh**. Kegunaan setiap
+file contoh dijelaskan di [demo_data/README.md](demo_data/README.md).
+
+## Pemecahan masalah
+
+**"running scripts is disabled on this system" atau skrip .ps1 diblokir**
+Pakai perintah lengkap di atas, dengan `-ExecutionPolicy Bypass`. Jangan klik dua kali file
+.ps1. Pengaturan Windows tidak perlu diubah.
+
+**"Port 8000 (atau 5173) sedang dipakai program lain"**
+Pesannya menyebut nama program dan PID-nya. Tutup program itu, atau cari jendela Backend dan
+Frontend lama di taskbar. Bila yang berjalan adalah aplikasi ini sendiri, `start-demo.ps1`
+memakainya lagi tanpa pesan error.
+
+**"Dataset hilang dari memori server" atau "Server tidak bisa dihubungi"**
+Dataset hanya disimpan di memori, jadi hilang setiap kali backend restart.
+
+1. Bila jendela Backend tertutup, jalankan lagi `start-demo.ps1`. Halaman di browser biarkan
+   terbuka.
+2. Tekan **Muat ulang dataset** di aplikasi. Filter yang aktif ikut dipasang lagi.
+3. Bila halaman sempat di-refresh, file yang di-upload sendiri harus dipilih ulang. Dataset
+   contoh tidak perlu.
+
+**"Dataset asuransi belum ada"**
+Salin file CSV-nya ke `backend\data\` dengan nama persis `Insurance_claims_event_log.csv`,
+lalu jalankan lagi `start-demo.ps1`.
+
+**Backend atau Frontend "belum siap setelah 2 menit"**
+Buka jendelanya di taskbar dan baca pesan errornya. Biasanya cukup dengan menjalankan ulang
+`setup.ps1`.
+
+**Python atau Node "tidak ditemukan" padahal sudah dipasang**
+Tutup terminal, lalu buka yang baru. Untuk Python, pastikan "Add python.exe to PATH"
+dicentang saat memasang.
+
+## Untuk pengembang
+
+| Perintah | Dari folder | Fungsi |
+|---|---|---|
+| `.venv\Scripts\python -m pytest` | `backend` | Test backend |
+| `npm.cmd test` | `frontend` | Test komponen |
+| `npm.cmd run test:e2e` | `frontend` | Test Playwright dengan jaringan eksternal diblokir |
+| `npm.cmd run build` | `frontend` | Cek tipe dan build |
+| `npm.cmd run dev` | `frontend` | Frontend dengan hot reload |
+
+Tutup dulu jendela Backend dan Frontend sebelum menjalankan test Playwright, karena test itu
+menjalankan servernya sendiri.
+
+Aturan proyek dan format data ada di [CLAUDE.md](CLAUDE.md). Catatan untuk presentasi ada di
+[CATATAN_KELOMPOK.md](CATATAN_KELOMPOK.md).

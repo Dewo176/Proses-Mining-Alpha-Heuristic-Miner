@@ -34,6 +34,24 @@ function overlaps(a: Box, b: Box): boolean {
   return a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2
 }
 
+interface Point {
+  x: number
+  y: number
+}
+
+/** Jumlah pasangan garis lurus yang bersilangan, di luar ujung yang sama. */
+export function countCrossings(lines: [Point, Point][]): number {
+  const side = (a: Point, b: Point, p: Point) =>
+    Math.sign((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x))
+  let count = 0
+  lines.forEach(([a, b], index) => {
+    for (const [c, d] of lines.slice(index + 1)) {
+      if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) count++
+    }
+  })
+  return count
+}
+
 const EXPORT_SCALE = 3
 /** Di bawah batas 50 juta piksel di backend/app/export/image.py. */
 const MAX_EXPORT_PIXELS = 40_000_000

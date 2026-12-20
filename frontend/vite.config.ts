@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   // Port harus tetap: backend hanya mengizinkan CORS dari http://localhost:5173.
   server: { port: 5173, strictPort: true },
+  preview: { port: 5173, strictPort: true },
   build: { chunkSizeWarningLimit: 1000 },
   test: {
     environment: 'jsdom',

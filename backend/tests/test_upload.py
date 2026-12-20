@@ -55,7 +55,7 @@ def test_valid_csv(client, upload):
 def test_summary_unknown_dataset(client):
     response = client.get("/api/datasets/tidak-ada/summary")
     assert response.status_code == 404
-    assert "tidak ditemukan" in response.json()["detail"]
+    assert "tidak ada di memori" in response.json()["detail"]
 
 
 def test_valid_xlsx(upload):

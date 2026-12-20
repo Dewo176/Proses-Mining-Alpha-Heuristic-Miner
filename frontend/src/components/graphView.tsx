@@ -1,7 +1,7 @@
 /** Bagian tampilan graf yang sama untuk petri net dan graf proses. */
 import cytoscape, { type Core, type StylesheetJson } from 'cytoscape'
 import type { RefObject } from 'react'
-import { layoutSpacing } from './petriNetLayout'
+import { countCrossings, layoutSpacing } from './petriNetLayout'
 
 const MAX_FIT_ZOOM = 1.25
 /** Ruang untuk tombol di atas dan legenda di bawah. */
@@ -19,9 +19,36 @@ export function createGraph(container: HTMLElement, style: StylesheetJson): Core
   })
 }
 
-/** Layout dagre didaftarkan di petriNetStyle.ts. */
+const SMALL_GRAPH = 30
+
+/**
+ * Layout dagre didaftarkan di petriNetStyle.ts. Hasilnya bergantung pada urutan
+ * node, jadi untuk graf kecil beberapa urutan dicoba dan dipilih yang arc-nya
+ * paling sedikit bersilangan.
+ */
 export function layOut(cy: Core, options: object = layoutSpacing(cy.elements().length)) {
-  cy.layout({
+  runDagre(cy, options, 0)
+  if (cy.elements().length > SMALL_GRAPH) return
+  let best = { shift: 0, crossings: crossingsOf(cy) }
+  for (let shift = 1; shift < cy.nodes().length && best.crossings > 0; shift++) {
+    runDagre(cy, options, shift)
+    const crossings = crossingsOf(cy)
+    if (crossings < best.crossings) best = { shift, crossings }
+  }
+  runDagre(cy, options, best.shift)
+}
+
+function crossingsOf(cy: Core): number {
+  return countCrossings(
+    cy.edges().map((edge) => [edge.source().position(), edge.target().position()]),
+  )
+}
+
+/** `shift` memindahkan sejumlah node pertama ke urutan belakang. */
+function runDagre(cy: Core, options: object, shift: number) {
+  const nodes = cy.nodes()
+  const ordered = nodes.slice(shift).union(nodes.slice(0, shift)).union(cy.edges())
+  ordered.layout({
     name: 'dagre',
     rankDir: 'LR',
     ...options,

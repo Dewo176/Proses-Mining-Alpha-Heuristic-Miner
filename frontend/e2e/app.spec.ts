@@ -1,8 +1,8 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { Core, NodeSingular } from 'cytoscape'
 import { execFileSync } from 'node:child_process'
 import { statSync } from 'node:fs'
 import path from 'node:path'
+import { expect, test, type Locator, type Page } from './test'
 
 const DATASET = path.resolve('../backend/data/Insurance_claims_event_log.csv')
 
@@ -284,6 +284,10 @@ test('ekspor PDF untuk kedua metode', async ({ page }) => {
   await page.route('**/export/pdf', (route) => route.abort())
   await page.getByRole('button', { name: 'Ekspor PDF' }).click()
   await page.getByRole('button', { name: 'Buat PDF' }).click()
+  // Server ternyata masih hidup, jadi dataset yang sama langsung bisa dipakai lagi.
+  const recovery = page.getByRole('dialog', { name: 'Server tidak bisa dihubungi' })
+  await recovery.getByRole('button', { name: 'Muat ulang dataset' }).click()
+  await expect(recovery).toBeHidden()
   await expect(page.getByRole('alert')).toContainText('Ekspor PDF gagal')
   await expect(page.getByRole('alert')).toContainText('Tidak bisa terhubung ke server')
   await screenshot(page, '16-ekspor-gagal')

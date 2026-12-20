@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
-import { lazy, Suspense, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ApiError, exportPdf, mineAlpha, mineHeuristic } from '../../api/client'
 import type { Dataset, HeuristicSettings, MinerResult } from '../../api/types'
 import { ErrorPanel } from '../../components/ErrorPanel'
@@ -16,8 +16,9 @@ import { FilterDialog } from '../filter/FilterDialog'
 import { ExportDialog } from './ExportDialog'
 import { ParameterPanel } from './ParameterPanel'
 
-// Dimuat saat tab dibuka, karena pustaka grafiknya cukup besar.
-const BusinessAnalysis = lazy(() => import('../business/BusinessAnalysis'))
+// Dipisah karena pustaka grafiknya cukup besar; dimuat di belakang layar.
+const loadBusinessAnalysis = () => import('../business/BusinessAnalysis')
+const BusinessAnalysis = lazy(loadBusinessAnalysis)
 
 type Method = MinerResult['algorithm']
 type Tab = 'model' | 'business'
@@ -49,6 +50,11 @@ export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
   const [selectedWarning, setSelectedWarning] = useState<string | null>(null)
   const [dialog, setDialog] = useState<'filter' | 'export' | null>(null)
   const netRef = useRef<HTMLDivElement>(null)
+
+  // Tab bisnis tetap bisa dibuka walau server frontend mati setelah ini.
+  useEffect(() => {
+    loadBusinessAnalysis().catch(() => {})
+  }, [])
 
   const id = dataset.dataset_id
   const settings = useDebouncedValue(overrides, 300)
@@ -210,15 +216,9 @@ export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
             )}
             {query.error && (
               <ErrorPanel title="Perhitungan gagal" errors={[query.error.message]}>
-                {query.error instanceof ApiError && query.error.status === 404 ? (
-                  <button className="btn mt-3" onClick={onChangeDataset}>
-                    Upload ulang
-                  </button>
-                ) : (
-                  <button className="btn mt-3" onClick={() => query.refetch()}>
-                    Coba lagi
-                  </button>
-                )}
+                <button className="btn mt-3" onClick={() => query.refetch()}>
+                  Coba lagi
+                </button>
               </ErrorPanel>
             )}
             {!result && query.isFetching && (

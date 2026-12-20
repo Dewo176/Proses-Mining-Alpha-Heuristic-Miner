@@ -5,6 +5,7 @@ import type {
   CasePage,
   ColumnRole,
   Dataset,
+  DatasetSource,
   ErrorBody,
   Evaluation,
   FilterCriteria,
@@ -12,6 +13,7 @@ import type {
   HeuristicResult,
   HeuristicSettings,
   MinerResult,
+  Sample,
 } from './types'
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
@@ -21,8 +23,15 @@ export class ApiError extends Error {
     /** 0 bila server tidak bisa dihubungi. */
     readonly status: number,
     readonly body: ErrorBody,
+    private readonly path = '',
   ) {
     super(body.errors.join(' '))
+  }
+
+  /** Server mati, atau dataset hilang dari memorinya karena sempat restart. */
+  get connection(): 'offline' | 'lost' | null {
+    if (this.status === 0) return 'offline'
+    return this.status === 404 && this.path.startsWith('/datasets/') ? 'lost' : null
   }
 }
 
@@ -37,7 +46,7 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
     })
   }
   if (response.ok) return response
-  throw new ApiError(response.status, await readError(response))
+  throw new ApiError(response.status, await readError(response), path)
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -52,13 +61,19 @@ async function readError(response: Response): Promise<ErrorBody> {
   return { errors: [`Terjadi kesalahan di server (kode ${response.status}).`] }
 }
 
-export function uploadDataset(
-  file: File,
-  mapping?: Record<ColumnRole, string>,
-): Promise<Dataset> {
+export function getSamples(signal?: AbortSignal): Promise<Sample[]> {
+  return request('/samples', { signal })
+}
+
+/** Upload file pengguna, atau minta server memuat dataset contoh miliknya. */
+export function loadSource(source: DatasetSource): Promise<Dataset> {
   const form = new FormData()
-  form.append('file', file)
-  for (const [role, column] of Object.entries(mapping ?? {})) form.append(role, column)
+  const mapping: Partial<Record<ColumnRole, string>> = source.mapping ?? {}
+  for (const [role, column] of Object.entries(mapping)) form.append(role, column)
+  if ('sample' in source) {
+    return request(`/samples/${source.sample}`, { method: 'POST', body: form })
+  }
+  form.append('file', source.file)
   return request('/datasets/upload', { method: 'POST', body: form })
 }
 

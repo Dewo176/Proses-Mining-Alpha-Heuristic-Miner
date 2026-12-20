@@ -1,23 +1,32 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState, type DragEvent } from 'react'
-import { ApiError, uploadDataset } from '../../api/client'
-import type { ColumnRole, Dataset } from '../../api/types'
+import { ApiError, loadSource } from '../../api/client'
+import type { Dataset, DatasetSource } from '../../api/types'
 import { ErrorPanel } from '../../components/ErrorPanel'
 import { SummaryChips } from '../../components/SummaryChips'
 import { WarningPanel } from '../../components/WarningPanel'
 import { MappingForm } from './MappingForm'
+import { SampleMenu } from './SampleMenu'
 
 interface UploadInput {
-  file: File
-  mapping?: Record<ColumnRole, string>
+  /** Nama file, untuk ditampilkan. */
+  name: string
+  source: DatasetSource
 }
 
-export function UploadPage({ onReady }: { onReady: (dataset: Dataset) => void }) {
+interface Props {
+  /** Alasan pengguna dikembalikan ke halaman ini. */
+  notice: string | null
+  onReady: (dataset: Dataset, source: DatasetSource) => void
+}
+
+export function UploadPage({ notice, onReady }: Props) {
   const upload = useMutation<Dataset, Error, UploadInput>({
-    mutationFn: ({ file, mapping }) => uploadDataset(file, mapping),
+    mutationFn: ({ source }) => loadSource(source),
   })
-  const file = upload.variables?.file
+  const input = upload.variables
   const rejection = upload.error instanceof ApiError ? upload.error.body : null
+  const isOffline = upload.error instanceof ApiError && upload.error.connection === 'offline'
 
   return (
     <main className="mx-auto max-w-3xl space-y-5 px-4 py-10">
@@ -35,34 +44,54 @@ export function UploadPage({ onReady }: { onReady: (dataset: Dataset) => void })
           <div>
             <p className="text-lg font-semibold">Memproses event log...</p>
             <p className="text-muted">
-              {file?.name}. File besar bisa butuh beberapa detik.
+              {input?.name}. File besar bisa butuh beberapa detik.
             </p>
           </div>
         </div>
-      ) : upload.data ? (
+      ) : upload.data && input ? (
         <UploadSummary
           dataset={upload.data}
-          onContinue={() => onReady(upload.data)}
+          onContinue={() => onReady(upload.data, input.source)}
           onReset={() => upload.reset()}
         />
       ) : (
         <>
+          {notice && !upload.error && (
+            <p role="alert" className="card border-accent bg-accent-soft px-4 py-3">
+              {notice}
+            </p>
+          )}
           {upload.error && (
             <ErrorPanel
-              title={`${file?.name} tidak bisa diproses`}
+              title={
+                isOffline ? 'Server tidak bisa dihubungi' : `${input?.name} tidak bisa diproses`
+              }
               errors={rejection?.errors ?? [upload.error.message]}
-            />
+            >
+              {isOffline && input && (
+                <button className="btn mt-3" onClick={() => upload.mutate(input)}>
+                  Coba lagi
+                </button>
+              )}
+            </ErrorPanel>
           )}
-          {file && rejection?.available_columns?.length ? (
+          {input && rejection?.available_columns?.length ? (
             <MappingForm
               // Form dibuat ulang setiap kali ada jawaban baru dari backend.
               key={upload.submittedAt}
               columns={rejection.available_columns}
               detected={rejection.detected_mapping}
-              onSubmit={(mapping) => upload.mutate({ file, mapping })}
+              onSubmit={(mapping) =>
+                upload.mutate({ ...input, source: { ...input.source, mapping } })
+              }
             />
           ) : null}
-          <Dropzone onFile={(chosen) => upload.mutate({ file: chosen })} />
+          <Dropzone onFile={(file) => upload.mutate({ name: file.name, source: { file } })} />
+          <SampleMenu
+            onChoose={({ name, filename }) =>
+              upload.mutate({ name: filename, source: { sample: name } })
+            }
+          />
         </>
       )}
     </main>

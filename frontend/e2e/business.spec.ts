@@ -1,7 +1,7 @@
-import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
+import { expect, test, type Page } from './test'
 
 const DATASET = path.resolve('../backend/data/Insurance_claims_event_log.csv')
 

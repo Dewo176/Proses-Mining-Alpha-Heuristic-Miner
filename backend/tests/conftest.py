@@ -1,8 +1,23 @@
+import socket
+
 import pytest
 from fastapi.testclient import TestClient
 
 from app.core.store import store
 from app.main import app
+
+
+@pytest.fixture(autouse=True)
+def no_internet(monkeypatch):
+    """Aplikasi harus jalan tanpa internet, jadi semua test juga begitu."""
+    connect = socket.socket.connect
+
+    def guarded(self, address):
+        if isinstance(address, tuple) and address[0] not in ("127.0.0.1", "::1"):
+            raise AssertionError(f"Mencoba terhubung ke internet: {address}")
+        return connect(self, address)
+
+    monkeypatch.setattr(socket.socket, "connect", guarded)
 
 
 @pytest.fixture

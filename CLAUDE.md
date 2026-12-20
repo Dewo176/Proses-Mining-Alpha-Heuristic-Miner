@@ -108,6 +108,22 @@ jalankan `.venv\Scripts\python ..\frontend\src\test\fixtures\generate.py`.
   sendiri. Satu case selalu ikut utuh atau tidak sama sekali; rentang tanggal
   dibandingkan dengan event pertamanya.
 
+## Keandalan saat demo
+- Dataset contoh dibuka lewat nama dari daftar tetap `SAMPLES`
+  (`core/samples.py`), tidak pernah lewat path. Isi `demo_data/` dibuat oleh
+  `demo_data/generate.py`, dan test memeriksa model yang dihasilkannya.
+- Aplikasi harus jalan tanpa internet: tidak boleh ada font, ikon, atau library
+  dari CDN. pytest dan Playwright memblokir jaringan eksternal dan gagal bila
+  ada permintaan ke luar.
+- `POST /api/warmup` memuat pm4py dan menghitung semua hasil dataset asuransi.
+  Dipanggil `start-demo.ps1` sebelum browser dibuka.
+- Server mati (status 0) atau dataset hilang (404 di `/datasets/...`) dikenali
+  di `ApiError.connection` dan ditangani satu tempat: `App.tsx`. Komponen lain
+  cukup menampilkan error biasa.
+- `backend/constraints.txt` mengunci versi paket. Perbarui dengan `pip freeze`
+  bila `requirements.txt` berubah, dan pertahankan tanda `python_version`.
+- File `.ps1` hanya boleh berisi ASCII, karena PowerShell 5.1 salah membaca UTF-8.
+
 ## Fakta dataset Insurance_claims_event_log.csv
 - 180.000 baris, 30.000 case, 6 aktivitas, tiap case tepat 6 event.
 - Kolom wajib: case_id, activity_name, timestamp
@@ -128,6 +144,10 @@ jalankan `.venv\Scripts\python ..\frontend\src\test\fixtures\generate.py`.
 ## Struktur folder
 process-mining-app/
 ├── CLAUDE.md
+├── README.md                  # instalasi, cara menjalankan, pemecahan masalah
+├── setup.ps1                  # instalasi di laptop baru
+├── start-demo.ps1             # menjalankan + pemanasan
+├── demo_data/                 # dataset contoh dan pembuatnya
 ├── backend/
 │   ├── app/
 │   │   ├── main.py            # FastAPI app, CORS, router
@@ -135,6 +155,7 @@ process-mining-app/
 │   │   ├── core/validation.py # baca file + validasi + deteksi kolom
 │   │   ├── core/eventlog.py   # sorting, trace, varian, statistik
 │   │   ├── core/store.py      # penyimpanan dataset in-memory
+│   │   ├── core/samples.py    # dataset contoh di disk
 │   │   ├── core/steps.py      # format steps, blocks, highlight, warning
 │   │   ├── core/petri_net.py  # format place, transition, arc
 │   │   ├── core/filtering.py  # filter dataset per case
@@ -145,9 +166,10 @@ process-mining-app/
 │   │       └── heuristic.py
 │   ├── data/                  # dataset (masukkan ke .gitignore)
 │   ├── tests/
-│   └── requirements.txt
+│   ├── requirements.txt
+│   └── constraints.txt        # versi paket yang dikunci
 └── frontend/
     ├── src/api/               # client dan tipe JSON backend
     ├── src/components/        # petri net, langkah, peringatan, legenda
-    ├── src/features/          # upload, mining, analisis bisnis, filter
+    ├── src/features/          # upload, mining, analisis bisnis, filter, recovery
     └── e2e/                   # test Playwright

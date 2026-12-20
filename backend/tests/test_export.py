@@ -263,7 +263,7 @@ def test_stopped_mining_needs_no_image(client, upload):
 def test_unknown_dataset(export):
     response = export("tidak-ada")
     assert response.status_code == 404
-    assert "upload ulang" in response.json()["detail"]
+    assert "muat ulang" in response.json()["detail"]
 
 
 @pytest.mark.parametrize(

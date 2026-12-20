@@ -1,6 +1,7 @@
 import cytoscape, { type Core, type StylesheetJson } from 'cytoscape'
 import type { MinerWarning, PetriNet } from '../api/types'
 import { formatInteger } from '../lib/format'
+import { layOut } from './graphView'
 import { toElements } from './petriNetElements'
 import { exportScale, pdfScale } from './petriNetLayout'
 import { EDGE_LABEL, hideCollidingLabels, INK, STYLE, structuralIds } from './petriNetStyle'
@@ -62,7 +63,7 @@ const DIRECTIONS: Record<Direction, DirectionSpec> = {
 export function renderForPdf(net: PetriNet, warnings: MinerWarning[]): string | null {
   if (net.places.length === 0) return null
   const candidates = (Object.keys(DIRECTIONS) as Direction[]).map((direction) =>
-    layOut(net, warnings, direction),
+    draw(net, warnings, direction),
   )
   try {
     const sizes = candidates.map((cy) => cy.elements().boundingBox())
@@ -80,7 +81,7 @@ export function renderForPdf(net: PetriNet, warnings: MinerWarning[]): string | 
   }
 }
 
-function layOut(net: PetriNet, warnings: MinerWarning[], direction: Direction): Core {
+function draw(net: PetriNet, warnings: MinerWarning[], direction: Direction): Core {
   const { transition, spacing, edgeLabelOffset, style } = DIRECTIONS[direction]
   const cy = cytoscape({
     container: document.createElement('div'),
@@ -126,15 +127,7 @@ function layOut(net: PetriNet, warnings: MinerWarning[], direction: Direction): 
   cy.elements()
     .filter((element) => problems.has(element.id()))
     .addClass('problem')
-  cy.layout({
-    name: 'dagre',
-    rankDir: direction,
-    ...spacing,
-    useDagreEdgeControlPoints: true,
-    automaticDagreEdgeStyle: true,
-    fit: false,
-    animate: false,
-  } as cytoscape.LayoutOptions).run()
+  layOut(cy, { rankDir: direction, ...spacing })
   hideCollidingLabels(cy, edgeLabelOffset)
   return cy
 }

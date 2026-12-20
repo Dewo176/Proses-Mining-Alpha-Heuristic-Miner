@@ -8,27 +8,33 @@ Dari folder utama proyek:
 powershell -ExecutionPolicy Bypass -File start-demo.ps1
 ```
 
-Skrip ini menjalankan backend **tanpa `--reload`** dan frontend di jendela terpisah,
-lalu membuka http://localhost:5173. Untuk berhenti, tutup kedua jendela itu.
+Tunggu sampai muncul **Siap untuk demo**, lalu browser terbuka sendiri. Backend dan
+frontend berjalan di dua jendela yang diciutkan di taskbar. Jangan ditutup selama demo.
 
-Di laptop baru, atau setelah mengambil versi terbaru, siapkan dulu (butuh internet):
+Di laptop baru, atau setelah mengambil versi terbaru, jalankan dulu `setup.ps1` (butuh
+internet) dan salin dataset asuransi ke `backend\data\`. Langkah lengkap dan pemecahan
+masalahnya ada di [README.md](README.md).
 
-```powershell
-cd backend
-python -m venv .venv   # lewati bila folder .venv sudah ada
-.venv\Scripts\python -m pip install -r requirements.txt
-cd ..\frontend
-npm.cmd install
-```
+Pakai tombol **Muat dataset contoh**, bukan upload. Dataset asuransi sudah dimuat saat
+pemanasan, jadi langsung terbuka. Upload file yang sama lewat "Pilih file" tetap butuh
+sekitar 6–7 detik, dan analisisnya dihitung dari awal.
 
-Dataset hanya disimpan di memori. Dengan `--reload`, server restart setiap kali
-ada file kode yang berubah, dan dataset yang sudah di-upload ikut hilang. Kalau
-server sempat mati, upload ulang datasetnya.
+Kalau server mati di tengah demo: jalankan lagi `start-demo.ps1`, lalu tekan **Muat ulang
+dataset** di aplikasi. Jangan refresh halamannya bila datasetnya hasil upload sendiri.
 
-Upload dataset asli (180.000 baris) butuh sekitar 6–7 detik. Itu wajar.
+Kalau ditanya kenapa backend tidak memakai `--reload`: dataset hanya disimpan di memori,
+dan restart otomatis akan menghapusnya.
 
-Sebelum presentasi, buka tab **Analisis bisnis** sekali dan tunggu sampai kartu
-terakhir muncul. Perhitungan pm4py yang pertama butuh beberapa detik.
+### Urutan demo utama
+
+1. **Tanpa kolom timestamp**: ditolak dengan peringatan (spesifikasi no. 1).
+2. **Nama kolom tidak standar**: pilih kolomnya di form mapping.
+3. **Pemesanan (log L1)**: Alpha Miner menghasilkan model yang benar dan sound.
+4. **Bengkel (XOR, AND, loop)**: pilih Heuristic Miner, lalu bandingkan dengan Alpha Miner.
+5. **Klaim asuransi**: Alpha Miner terganggu noise, Heuristic Miner tidak. Lanjutkan ke
+   ekspor PDF dan tab Analisis bisnis.
+
+Isi setiap file dijelaskan di [demo_data/README.md](demo_data/README.md).
 
 Di layar yang lebarnya di bawah 1536 piksel, tombol Filter, Ekspor PDF, dan Ganti
 dataset di kanan atas hanya berupa ikon. Arahkan mouse untuk melihat namanya.

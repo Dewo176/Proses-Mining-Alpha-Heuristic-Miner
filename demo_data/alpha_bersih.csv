@@ -1,0 +1,24 @@
+case_id,activity,timestamp
+PSN-001,Terima pesanan,2024-03-04 09:00:00
+PSN-001,Cek stok,2024-03-04 10:08:09
+PSN-001,Cek pembayaran,2024-03-04 12:39:36
+PSN-001,Kirim barang,2024-03-04 13:51:39
+PSN-002,Terima pesanan,2024-03-05 09:36:00
+PSN-002,Cek stok,2024-03-05 12:36:29
+PSN-002,Cek pembayaran,2024-03-05 14:02:11
+PSN-002,Kirim barang,2024-03-05 15:23:40
+PSN-003,Terima pesanan,2024-03-06 09:03:00
+PSN-003,Cek stok,2024-03-06 10:47:23
+PSN-003,Cek pembayaran,2024-03-06 13:08:07
+PSN-003,Kirim barang,2024-03-06 15:47:24
+PSN-004,Terima pesanan,2024-03-07 09:09:00
+PSN-004,Cek pembayaran,2024-03-07 12:06:51
+PSN-004,Cek stok,2024-03-07 14:25:55
+PSN-004,Kirim barang,2024-03-07 17:29:30
+PSN-005,Terima pesanan,2024-03-08 08:26:00
+PSN-005,Cek pembayaran,2024-03-08 11:20:44
+PSN-005,Cek stok,2024-03-08 14:23:33
+PSN-005,Kirim barang,2024-03-08 18:07:44
+PSN-006,Terima pesanan,2024-03-09 09:23:00
+PSN-006,Verifikasi otomatis,2024-03-09 10:24:09
+PSN-006,Kirim barang,2024-03-09 11:38:48

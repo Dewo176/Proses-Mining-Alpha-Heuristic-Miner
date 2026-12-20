@@ -25,6 +25,7 @@ from app.core.filtering import (
     FilterOptions,
     filter_options,
 )
+from app.core.samples import INSURANCE, ROOT, SAMPLES, load_sample
 from app.core.steps import MinerResult
 from app.core.store import (
     StoredDataset,
@@ -83,6 +84,18 @@ class UploadErrorResponse(BaseModel):
     detected_mapping: dict[str, str | None]
 
 
+class SampleResponse(BaseModel):
+    name: str
+    filename: str
+    title: str
+    description: str
+    available: bool  # dataset asuransi tidak ikut di repo
+
+
+class WarmupResponse(BaseModel):
+    insurance: bool  # False bila file datasetnya tidak ada
+
+
 class AlphaParameters(BaseModel):
     """Alpha Miner tidak punya parameter, jadi kiriman apa pun ditolak."""
 
@@ -123,15 +136,79 @@ def upload_dataset(
             file.file.read(), filename, case_col, activity_col, timestamp_col
         )
     except DatasetValidationError as exc:
-        body = UploadErrorResponse(
-            errors=exc.errors,
-            available_columns=exc.available_columns,
-            detected_mapping=exc.detected_mapping,
-        )
-        return JSONResponse(status_code=422, content=body.model_dump())
+        return _rejected(exc)
 
     log = build_event_log(data.df, data.mapping)
     return _to_response(store.add(filename, log, data.warnings))
+
+
+@router.get("/samples", response_model=list[SampleResponse])
+def get_samples():
+    return [
+        SampleResponse(
+            name=name,
+            filename=sample.path.name,
+            title=sample.title,
+            description=sample.description,
+            available=sample.path.is_file(),
+        )
+        for name, sample in SAMPLES.items()
+    ]
+
+
+@router.post(
+    "/samples/{name}",
+    response_model=DatasetResponse,
+    responses={422: {"model": UploadErrorResponse}},
+)
+def open_sample(
+    name: str,
+    case_col: str | None = Form(None),
+    activity_col: str | None = Form(None),
+    timestamp_col: str | None = Form(None),
+):
+    """Seperti upload, tetapi filenya dipilih dari daftar tetap di server."""
+    if name not in SAMPLES:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Dataset contoh tidak dikenal. Pilihannya: {', '.join(SAMPLES)}.",
+        )
+    try:
+        dataset = load_sample(
+            name,
+            case_col=case_col,
+            activity_col=activity_col,
+            timestamp_col=timestamp_col,
+        )
+    except FileNotFoundError:
+        path = SAMPLES[name].path
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                f"File {path.name} belum ada. Salin dulu ke folder "
+                f"{path.parent.relative_to(ROOT).as_posix()}/."
+            ),
+        ) from None
+    except DatasetValidationError as exc:
+        return _rejected(exc)
+    return _to_response(dataset)
+
+
+@router.post("/warmup", response_model=WarmupResponse)
+def warm_up():
+    """Hitung di awal semua yang lambat, supaya tidak ada jeda saat demo."""
+    # Log kecil ini memuat pm4py walau dataset asuransinya tidak ada.
+    names = ["alpha_bersih"]
+    has_insurance = SAMPLES[INSURANCE].path.is_file()
+    if has_insurance:
+        names.append(INSURANCE)
+    for name in names:
+        mapping = dict.fromkeys(("case_col", "activity_col", "timestamp_col"))
+        # get_evaluation juga menjalankan Alpha dan Heuristic Miner.
+        dataset = load_sample(name, **mapping)
+        get_evaluation(dataset.dataset_id, HeuristicParameters())
+        get_analysis(dataset.dataset_id)
+    return WarmupResponse(insurance=has_insurance)
 
 
 @router.get("/datasets/{dataset_id}/summary", response_model=DatasetResponse)
@@ -256,6 +333,15 @@ def export_pdf(dataset_id: str, request: ExportRequest):
     )
 
 
+def _rejected(exc: DatasetValidationError) -> JSONResponse:
+    body = UploadErrorResponse(
+        errors=exc.errors,
+        available_columns=exc.available_columns,
+        detected_mapping=exc.detected_mapping,
+    )
+    return JSONResponse(status_code=422, content=body.model_dump())
+
+
 def _deviating_cases(
     dataset: StoredDataset, category: str | None, search: str
 ) -> pd.DataFrame:
@@ -296,7 +382,7 @@ def _get_dataset(dataset_id: str) -> StoredDataset:
     if dataset is None:
         raise HTTPException(
             status_code=404,
-            detail="Dataset tidak ditemukan. Silakan upload ulang file event log.",
+            detail="Dataset tidak ada di memori server. Silakan muat ulang datasetnya.",
         )
     return dataset
 
