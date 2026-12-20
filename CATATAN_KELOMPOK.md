@@ -2,11 +2,23 @@
 
 ## Hari demo
 
-Jalankan backend **tanpa `--reload`**:
+Dari folder utama proyek:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File start-demo.ps1
+```
+
+Skrip ini menjalankan backend **tanpa `--reload`** dan frontend di jendela terpisah,
+lalu membuka http://localhost:5173. Untuk berhenti, tutup kedua jendela itu.
+
+Di laptop baru, siapkan dulu sekali saja (butuh internet):
 
 ```powershell
 cd backend
-.venv\Scripts\python -m uvicorn app.main:app
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+cd ..\frontend
+npm.cmd install
 ```
 
 Dataset hanya disimpan di memori. Dengan `--reload`, server restart setiap kali

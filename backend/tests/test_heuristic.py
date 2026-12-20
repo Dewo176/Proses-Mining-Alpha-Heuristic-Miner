@@ -201,6 +201,28 @@ def test_and_between_sequential_activities_gives_warning():
     assert any("AND padahal berurutan" in w for w in result.warnings)
 
 
+def arc_values(result) -> dict[str, tuple]:
+    return {
+        a.id: (a.frequency, a.dependency and round(a.dependency, 3))
+        for a in result.petri_net.arcs
+    }
+
+
+def test_arcs_carry_frequency_and_dependency():
+    assert arc_values(mine(SEQUENTIAL)) == {
+        "source->t_a": (10, None),
+        "t_a->p1": (10, None),
+        "p1->t_b": (10, 0.909),
+        "t_b->p2": (10, None),
+        "p2->t_c": (10, 0.909),
+        "t_c->sink": (10, None),
+    }
+    # b dijalankan 20 kali: 10 kali lanjut ke c dan 10 kali mengulang dirinya.
+    loop = arc_values(mine(SELF_LOOP))
+    assert loop["t_b->p3"] == (20, None)
+    assert loop["p3->tau_b_b"] == loop["p3->tau_b_c"] == (10, 0.909)
+
+
 # --- Seleksi arc --------------------------------------------------------------------
 
 def test_rejection_reasons():
@@ -258,6 +280,11 @@ def check_format(result):
     assert len(node_ids) == len(nodes)
     assert len({a.id for a in net.arcs}) == len(net.arcs)
     assert all({a.source, a.target} <= node_ids for a in net.arcs)
+    assert all(a.frequency > 0 for a in net.arcs)
+    strengths = [a for a in net.arcs if a.dependency is not None]
+    assert len(strengths) == (
+        result.stats["arcs_accepted"] + result.stats["arcs_forced"]
+    )
     known = {
         "places": {p.id for p in net.places},
         "transitions": {t.id for t in net.transitions},

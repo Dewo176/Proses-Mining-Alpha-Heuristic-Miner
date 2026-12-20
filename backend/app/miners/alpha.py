@@ -21,6 +21,7 @@ from app.core.steps import (
     Step,
     TableBlock,
     TextBlock,
+    integer,
     limited,
     percent,
     sets,
@@ -208,7 +209,7 @@ def mine_alpha(variants: list[tuple[Trace, int]]) -> MinerResult:
 
     if len(facts.activities) > MAX_ACTIVITIES:
         stop_reason = (
-            f"Event log memiliki {len(facts.activities)} aktivitas, melebihi batas "
+            f"Event log memiliki {integer(len(facts.activities))} aktivitas, melebihi batas "
             f"pengaman {MAX_ACTIVITIES} aktivitas. Periksa apakah kolom activity "
             "sudah dipilih dengan benar."
         )
@@ -218,7 +219,7 @@ def mine_alpha(variants: list[tuple[Trace, int]]) -> MinerResult:
         search = find_pairs(facts.activities, footprint)
         if search.limit_exceeded:
             stop_reason = (
-                f"Jumlah pasangan X_L melebihi batas pengaman {MAX_PAIRS} pasangan. "
+                f"Jumlah pasangan X_L melebihi batas pengaman {integer(MAX_PAIRS)} pasangan. "
                 "Terlalu banyak aktivitas yang saling # sehingga kombinasinya "
                 "meledak."
             )
@@ -292,7 +293,7 @@ def _event_log_step(facts: LogFacts) -> Step:
     labels = [f"<{','.join(trace)}>" for trace, _ in facts.traces]
     counts = [count for _, count in facts.traces]
     multiset = ", ".join(
-        limited(f"{label}^{count}" for label, count in zip(labels, counts))
+        limited(f"{label}^{integer(count)}" for label, count in zip(labels, counts))
     )
     return Step(
         id="event_log",
@@ -690,8 +691,8 @@ def _diagnostics_step(
                 [
                     [
                         f"{p.a} {PARALLEL} {p.b}",
-                        f"{p.a} > {p.b}: {p.common}",
-                        f"{p.b} > {p.a}: {p.rare}",
+                        f"{p.a} > {p.b}: {integer(p.common)}",
+                        f"{p.b} > {p.a}: {integer(p.rare)}",
                         percent(p.rare, p.common),
                         "; ".join(p.reasons),
                     ]

@@ -7,7 +7,7 @@ antara menjadi `Step` yang bisa dibaca pengguna.
 import math
 from collections import Counter
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import combinations
 from time import perf_counter
 
@@ -16,13 +16,21 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.aliases import alias_key, ordered
 from app.core.eventlog import Trace
 from app.core.log_facts import LogFacts, encode_log
-from app.core.petri_net import PetriNet, Place, Transition, make_arc, transition_id
+from app.core.petri_net import (
+    Arc,
+    PetriNet,
+    Place,
+    Transition,
+    make_arc,
+    transition_id,
+)
 from app.core.steps import (
     Highlight,
     MinerResult,
     Step,
     TextBlock,
     decimal,
+    integer,
     limited,
     percent,
     sets,
@@ -150,7 +158,7 @@ def build_dependency_graph(
     ]
     if rare:
         listing = ", ".join(
-            limited(f"{d.link[0]} → {d.link[1]} ({d.frequency} kali)" for d in rare)
+            limited(f"{d.link[0]} → {d.link[1]} ({integer(d.frequency)} kali)" for d in rare)
         )
         warnings.append(
             f"Kemungkinan noise lolos seleksi: {listing}. Frekuensinya kurang dari "
@@ -179,8 +187,8 @@ def _boundary(
     best = min(counts, key=lambda a: (-counts[a], alias_key(a)))
     warnings.append(
         f"Tidak ada aktivitas {side} yang mencapai min_frequency "
-        f"({params.min_frequency}). Dipakai yang paling sering: {best} "
-        f"({names[best]}), {counts[best]} case."
+        f"({integer(params.min_frequency)}). Dipakai yang paling sering: {best} "
+        f"({names[best]}), {integer(counts[best])} case."
     )
     return {best}
 
@@ -211,7 +219,7 @@ def _apply_thresholds(
         if value < limit:
             reasons.append(f"di bawah {name} ({_short(limit)})")
         if frequency < min_frequency:
-            reasons.append(f"di bawah min_frequency ({min_frequency})")
+            reasons.append(f"di bawah min_frequency ({integer(min_frequency)})")
         elif a != b:
             gap = min(best_from[a], best_into[b])
             # Cukup dekat dengan arc terbaik dari a ATAU arc terbaik menuju b.
@@ -437,6 +445,8 @@ class Silent:
     frequency: int
     inputs: list[str]  # id place
     outputs: list[str]
+    producer: str | None  # aktivitas asal; None bila dari source
+    consumer: str | None  # aktivitas tujuan; None bila ke sink
 
 
 @dataclass
@@ -481,15 +491,22 @@ def draft_petri_net(
         net.outputs[a] = add_places(a, "split", a in graph.ends or looping)
     net.places["sink"] = "sink"
 
-    def add_silent(key: str, label: str, frequency: int, inputs, outputs) -> None:
+    def add_silent(key, label, frequency, inputs, outputs, producer, consumer) -> None:
         net.silents.append(
-            Silent(f"tau_{key}", f"τ({label})", frequency, inputs, outputs)
+            Silent(
+                f"tau_{key}",
+                f"τ({label})",
+                frequency,
+                inputs,
+                outputs,
+                producer,
+                consumer,
+            )
         )
 
     for a in ordered(graph.starts):
-        add_silent(
-            f"start_{a}", f"source,{a}", facts.starts[a], ["source"], net.inputs[a]
-        )
+        label, count = f"source,{a}", facts.starts[a]
+        add_silent(f"start_{a}", label, count, ["source"], net.inputs[a], None, a)
     for a, b in graph.links:
         if a == b:
             # Mengulang a: ambil kembali semua token keluar, isi semua token masuk.
@@ -497,9 +514,11 @@ def draft_petri_net(
         else:
             inputs = [place_of["split", a, b]]
             outputs = [place_of["join", b, a]]
-        add_silent(f"{a}_{b}", f"{a},{b}", facts.follows[a, b], inputs, outputs)
+        count = facts.follows[a, b]
+        add_silent(f"{a}_{b}", f"{a},{b}", count, inputs, outputs, a, b)
     for a in ordered(graph.ends):
-        add_silent(f"{a}_end", f"{a},sink", facts.ends[a], net.outputs[a], ["sink"])
+        label, count = f"{a},sink", facts.ends[a]
+        add_silent(f"{a}_end", label, count, net.outputs[a], ["sink"], a, None)
     return net
 
 
@@ -536,7 +555,7 @@ def simplify(net: DraftNet) -> tuple[DraftNet, dict[str, str]]:
         inputs={a: current(places) for a, places in net.inputs.items()},
         outputs={a: current(places) for a, places in net.outputs.items()},
         silents=[
-            Silent(s.id, s.label, s.frequency, current(s.inputs), current(s.outputs))
+            replace(s, inputs=current(s.inputs), outputs=current(s.outputs))
             for s in kept
         ],
     )
@@ -556,7 +575,7 @@ def finish_petri_net(
     final_id = {"source": "source", "sink": "sink"}
     final_id |= {p: f"p{number}" for number, p in enumerate(inner, start=1)}
 
-    arcs = []
+    arcs: list[Arc] = []
     for a in facts.activities:
         arcs += [make_arc(final_id[p], transition_id(a)) for p in net.inputs[a]]
         arcs += [make_arc(transition_id(a), final_id[p]) for p in net.outputs[a]]
@@ -593,6 +612,37 @@ def finish_petri_net(
         ),
         final_id,
     )
+
+
+def _annotate_arcs(
+    net: PetriNet,
+    draft: DraftNet,
+    replaced: dict[str, str],
+    final_id: dict[str, str],
+    facts: LogFacts,
+) -> None:
+    """Isi frekuensi dan dependency arc dari setiap τ, termasuk yang dihapus."""
+    frequency: Counter[Link] = Counter()
+    strength: dict[Link, float] = {}
+    for silent in draft.silents:
+        origins = [final_id[replaced.get(p, p)] for p in silent.inputs]
+        targets = [final_id[replaced.get(p, p)] for p in silent.outputs]
+        a, b = silent.producer, silent.consumer
+        pairs = [(p, silent.id) for p in origins] + [(silent.id, p) for p in targets]
+        if a is not None:
+            pairs += [(transition_id(a), p) for p in origins]
+        if b is not None:
+            pairs += [(p, transition_id(b)) for p in targets]
+        for pair in pairs:
+            frequency[pair] += silent.frequency
+        if a is not None and b is not None:
+            kept = origins != targets
+            pair = (origins[0], silent.id if kept else transition_id(b))
+            strength[pair] = dependency(facts.follows, a, b)
+
+    for arc in net.arcs:
+        arc.frequency = frequency[arc.source, arc.target]
+        arc.dependency = strength.get((arc.source, arc.target))
 
 
 # --------------------------------------------------------------------------
@@ -633,7 +683,7 @@ def mine_heuristic(
     if len(facts.activities) > MAX_ACTIVITIES:
         message = (
             "Heuristic Miner dihentikan sebelum mulai. Event log memiliki "
-            f"{len(facts.activities)} aktivitas, melebihi batas pengaman "
+            f"{integer(len(facts.activities))} aktivitas, melebihi batas pengaman "
             f"{MAX_ACTIVITIES} aktivitas. Periksa apakah kolom activity sudah "
             "dipilih dengan benar."
         )
@@ -653,7 +703,8 @@ def mine_heuristic(
     draft = draft_petri_net(facts, graph, sides)
     simplified, replaced = simplify(draft)
     net, final_id = finish_petri_net(simplified, facts, names)
-    graph_highlight = _graph_highlight(graph, draft, replaced, final_id)
+    _annotate_arcs(net, draft, replaced, final_id, facts)
+    graph_highlight = _graph_highlight(draft, replaced, final_id)
 
     steps = [
         _frequency_step(facts, params, graph),
@@ -691,18 +742,16 @@ def _named(aliases: Iterable[str], names: dict[str, str]) -> str:
 
 
 def _graph_highlight(
-    graph: DependencyGraph,
     draft: DraftNet,
     replaced: dict[str, str],
     final_id: dict[str, str],
 ) -> Highlight:
     """Bagian petri net yang mewakili arc dependency graph yang diterima."""
-    silent_ids = {f"tau_{a}_{b}": (a, b) for a, b in graph.links}
     places, silents, arcs = {}, [], {}
     for silent in draft.silents:
-        if silent.id not in silent_ids:
+        a, b = silent.producer, silent.consumer
+        if a is None or b is None:
             continue  # penghubung source atau sink
-        a, b = silent_ids[silent.id]
         origins = [final_id[replaced.get(p, p)] for p in silent.inputs]
         targets = [final_id[replaced.get(p, p)] for p in silent.outputs]
         places |= dict.fromkeys(origins + targets)
@@ -734,7 +783,7 @@ def _frequency_step(
         origin = "diisi langsung oleh pengguna"
     else:
         origin = (
-            f"{_short(params.min_frequency_pct)}% dari {facts.num_cases} case, "
+            f"{_short(params.min_frequency_pct)}% dari {integer(facts.num_cases)} case, "
             "dibulatkan ke atas"
         )
     return Step(
@@ -750,7 +799,10 @@ def _frequency_step(
         formula="|a>b| = jumlah kemunculan a yang langsung diikuti b di seluruh log",
         blocks=[
             TextBlock(
-                content=f"min_frequency yang dipakai: {params.min_frequency} ({origin})."
+                content=(
+                    "min_frequency yang dipakai: "
+                    f"{integer(params.min_frequency)} ({origin})."
+                )
             ),
             table(
                 "Matriks frekuensi |baris > kolom|",
@@ -832,10 +884,12 @@ def _worked_examples(facts: LogFacts, names: dict[str, str]) -> list[str]:
         a, b = link
         forward, backward = follows[a, b], follows[b, a]
         return (
-            f"{a} ({names[a]}) ⇒ {b} ({names[b]}): |{a}>{b}| = {forward} dan "
-            f"|{b}>{a}| = {backward}, jadi ({forward} − {backward}) / "
-            f"({forward} + {backward} + 1) = {forward - backward} / "
-            f"{forward + backward + 1} ≈ {decimal(dependency(follows, a, b), 5)}."
+            f"{a} ({names[a]}) ⇒ {b} ({names[b]}): |{a}>{b}| = {integer(forward)} "
+            f"dan |{b}>{a}| = {integer(backward)}, jadi "
+            f"({integer(forward)} − {integer(backward)}) / "
+            f"({integer(forward)} + {integer(backward)} + 1) = "
+            f"{integer(forward - backward)} / {integer(forward + backward + 1)} "
+            f"≈ {decimal(dependency(follows, a, b), 5)}."
         )
 
     ranked = sorted(values, key=lambda link: (-follows[link], _link_key(link)))
@@ -850,7 +904,7 @@ def _worked_examples(facts: LogFacts, names: dict[str, str]) -> list[str]:
         noise = max(rare, key=lambda link: values[link])
         texts.append(
             "Contoh 2, dependency tinggi tetapi jarang terjadi (calon noise). "
-            f"{calculate(noise)} Arc ini hanya muncul {follows[noise]} kali, atau "
+            f"{calculate(noise)} Arc ini hanya muncul {integer(follows[noise])} kali, atau "
             f"{percent(follows[noise], follows[main])} dari arc utama. Nilainya tinggi "
             "karena arah sebaliknya jarang atau tidak pernah terjadi, bukan karena "
             "arc ini penting."
@@ -901,7 +955,7 @@ def _loop1_step(facts: LogFacts, params: HeuristicParameters) -> Step:
             "kali berturut-turut. Rumus dependency biasa selalu menghasilkan 0 untuk "
             "kasus ini, jadi dipakai rumus khusus. Loop diterima bila nilainya "
             f"minimal loop1_threshold ({_short(params.loop1_threshold)}) dan "
-            f"frekuensinya minimal min_frequency ({params.min_frequency}). Alpha "
+            f"frekuensinya minimal min_frequency ({integer(params.min_frequency)}). Alpha "
             "Miner tidak bisa memodelkan loop seperti ini."
         ),
         formula="a⇒a = |a>a| / (|a>a| + 1)",
@@ -946,7 +1000,7 @@ def _loop2_step(facts: LogFacts, params: HeuristicParameters) -> Step:
             "mendekati 0 dan loop ini akan terlewat. Maka pola a,b,a dihitung secara "
             "khusus. Bila nilainya minimal loop2_threshold "
             f"({_short(params.loop2_threshold)}) dan jumlah polanya minimal "
-            f"min_frequency ({params.min_frequency}), arc a → b dan b → a "
+            f"min_frequency ({integer(params.min_frequency)}), arc a → b dan b → a "
             "dua-duanya diterima."
         ),
         formula=(
@@ -976,7 +1030,7 @@ def _selection_step(
             "Setiap pasangan dengan dependency positif adalah kandidat arc. Kandidat "
             "diterima bila lolos tiga saringan: (1) dependency minimal "
             f"dependency_threshold ({_short(params.dependency_threshold)}); "
-            f"(2) frekuensi minimal min_frequency ({params.min_frequency}); "
+            f"(2) frekuensi minimal min_frequency ({integer(params.min_frequency)}); "
             "(3) selisih dependency-nya tidak lebih dari relative_to_best "
             f"({_short(params.relative_to_best)}) terhadap arc terbaik yang keluar "
             "dari a atau arc terbaik yang masuk ke b. Pembandingnya hanya arc yang "
@@ -1064,8 +1118,8 @@ def _gateway_step(params: HeuristicParameters, sides: list[Side]) -> Step:
                     [
                         f"{side.kind} {a}",
                         measure,
-                        f"({m.between[0]} + {m.between[1]}) / "
-                        f"({m.beside[0]} + {m.beside[1]} + 1)",
+                        f"({integer(m.between[0])} + {integer(m.between[1])}) / "
+                        f"({integer(m.beside[0])} + {integer(m.beside[1])} + 1)",
                         decimal(m.value),
                         "AND" if m.is_and else "XOR",
                     ]

@@ -1,0 +1,922 @@
+{
+  "algorithm": "heuristic",
+  "aliases": {
+    "a": "a",
+    "b": "b",
+    "c": "d",
+    "d": "c"
+  },
+  "steps": [
+    {
+      "id": "frequency",
+      "title": "Frekuensi directly-follows |a>b|",
+      "explanation": "Langkah pertama adalah menghitung berapa kali aktivitas b terjadi tepat setelah a. Baca dari baris ke kolom. Berbeda dengan Alpha Miner yang hanya mencatat ada atau tidak, Heuristic Miner memakai angkanya, sehingga urutan yang jarang bisa dikenali sebagai noise. Aktivitas awal dan akhir yang frekuensinya di bawah min_frequency juga disaring.",
+      "formula": "|a>b| = jumlah kemunculan a yang langsung diikuti b di seluruh log",
+      "blocks": [
+        {
+          "type": "text",
+          "content": "min_frequency yang dipakai: 1 (2% dari 40 case, dibulatkan ke atas)."
+        },
+        {
+          "type": "table",
+          "caption": "Matriks frekuensi |baris > kolom|",
+          "columns": [
+            "",
+            "a",
+            "b",
+            "c",
+            "d"
+          ],
+          "rows": [
+            [
+              "a",
+              0,
+              10,
+              0,
+              30
+            ],
+            [
+              "b",
+              0,
+              0,
+              10,
+              0
+            ],
+            [
+              "c",
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              "d",
+              0,
+              0,
+              30,
+              0
+            ]
+          ],
+          "cell_styles": null
+        },
+        {
+          "type": "table",
+          "caption": "Aktivitas awal dan akhir",
+          "columns": [
+            "Aktivitas",
+            "Case dimulai",
+            "Awal",
+            "Case berakhir",
+            "Akhir"
+          ],
+          "rows": [
+            [
+              "a",
+              40,
+              "dipakai",
+              0,
+              "-"
+            ],
+            [
+              "b",
+              0,
+              "-",
+              0,
+              "-"
+            ],
+            [
+              "c",
+              0,
+              "-",
+              40,
+              "dipakai"
+            ],
+            [
+              "d",
+              0,
+              "-",
+              0,
+              "-"
+            ]
+          ],
+          "cell_styles": null
+        }
+      ],
+      "highlight": {
+        "places": [],
+        "transitions": [],
+        "arcs": []
+      }
+    },
+    {
+      "id": "dependency",
+      "title": "Matriks dependency a⇒b",
+      "explanation": "Dependency mengukur seberapa yakin kita bahwa a menyebabkan b, dari -1 sampai 1. Mendekati 1: b hampir selalu setelah a dan jarang sebaliknya. Mendekati 0: kedua arah sama sering, jadi tidak ada urutan yang jelas. Negatif: yang terjadi justru kebalikannya. Angka +1 pada penyebut membuat pasangan yang jarang muncul mendapat nilai lebih rendah, tetapi pengaruhnya kecil. Karena itu dependency tinggi saja belum cukup dan frekuensi tetap diperiksa di langkah seleksi. Diagonal dibahas terpisah sebagai loop panjang 1.",
+      "formula": "a⇒b = (|a>b| − |b>a|) / (|a>b| + |b>a| + 1),  untuk a ≠ b",
+      "blocks": [
+        {
+          "type": "table",
+          "caption": "Matriks dependency",
+          "columns": [
+            "",
+            "a",
+            "b",
+            "c",
+            "d"
+          ],
+          "rows": [
+            [
+              "a",
+              "-",
+              "0,909",
+              "0,000",
+              "0,968"
+            ],
+            [
+              "b",
+              "-0,909",
+              "-",
+              "0,909",
+              "0,000"
+            ],
+            [
+              "c",
+              "0,000",
+              "-0,909",
+              "-",
+              "-0,968"
+            ],
+            [
+              "d",
+              "-0,968",
+              "0,000",
+              "0,968",
+              "-"
+            ]
+          ],
+          "cell_styles": [
+            [
+              null,
+              null,
+              "causal",
+              null,
+              "causal"
+            ],
+            [
+              null,
+              "reverse",
+              null,
+              "causal",
+              null
+            ],
+            [
+              null,
+              null,
+              "reverse",
+              null,
+              "reverse"
+            ],
+            [
+              null,
+              "reverse",
+              null,
+              "causal",
+              null
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "content": "Contoh 1, arc utama (paling sering). a (a) ⇒ d (c): |a>d| = 30 dan |d>a| = 0, jadi (30 − 0) / (30 + 0 + 1) = 30 / 31 ≈ 0,96774."
+        },
+        {
+          "type": "text",
+          "content": "Contoh 2: tidak ada arc jarang yang dependency-nya positif."
+        },
+        {
+          "type": "text",
+          "content": "Contoh 3, dependency negatif. d (c) ⇒ a (a): |d>a| = 0 dan |a>d| = 30, jadi (0 − 30) / (0 + 30 + 1) = -30 / 31 ≈ -0,96774. Artinya urutan yang sebenarnya adalah a lalu d."
+        }
+      ],
+      "highlight": {
+        "places": [],
+        "transitions": [],
+        "arcs": []
+      }
+    },
+    {
+      "id": "loop1",
+      "title": "Loop panjang 1 (a langsung diikuti a)",
+      "explanation": "Aktivitas bisa berulang langsung, misalnya dokumen yang diperiksa dua kali berturut-turut. Rumus dependency biasa selalu menghasilkan 0 untuk kasus ini, jadi dipakai rumus khusus. Loop diterima bila nilainya minimal loop1_threshold (0,9) dan frekuensinya minimal min_frequency (1). Alpha Miner tidak bisa memodelkan loop seperti ini.",
+      "formula": "a⇒a = |a>a| / (|a>a| + 1)",
+      "blocks": [
+        {
+          "type": "text",
+          "content": "Tidak ditemukan: tidak ada aktivitas yang terjadi dua kali berturut-turut."
+        }
+      ],
+      "highlight": {
+        "places": [],
+        "transitions": [],
+        "arcs": []
+      }
+    },
+    {
+      "id": "loop2",
+      "title": "Loop panjang 2 (pola a,b,a)",
+      "explanation": "Dua aktivitas bisa berulang bergantian, misalnya revisi lalu periksa lalu revisi lagi. Karena kedua arah sama-sama sering, dependency biasa mendekati 0 dan loop ini akan terlewat. Maka pola a,b,a dihitung secara khusus. Bila nilainya minimal loop2_threshold (0,9) dan jumlah polanya minimal min_frequency (1), arc a → b dan b → a dua-duanya diterima.",
+      "formula": "a⇒₂b = (|a>>b| + |b>>a|) / (|a>>b| + |b>>a| + 1),  dengan |a>>b| = jumlah pola a,b,a",
+      "blocks": [
+        {
+          "type": "text",
+          "content": "Tidak ditemukan: tidak ada pola a,b,a di event log."
+        }
+      ],
+      "highlight": {
+        "places": [],
+        "transitions": [],
+        "arcs": []
+      }
+    },
+    {
+      "id": "arc_selection",
+      "title": "Seleksi arc",
+      "explanation": "Setiap pasangan dengan dependency positif adalah kandidat arc. Kandidat diterima bila lolos tiga saringan: (1) dependency minimal dependency_threshold (0,9); (2) frekuensi minimal min_frequency (1); (3) selisih dependency-nya tidak lebih dari relative_to_best (0,05) terhadap arc terbaik yang keluar dari a atau arc terbaik yang masuk ke b. Pembandingnya hanya arc yang lolos saringan frekuensi. Bila all_tasks_connected aktif, aktivitas yang terputus dihubungkan lewat arc terbaiknya walaupun tidak lolos.",
+      "formula": null,
+      "blocks": [
+        {
+          "type": "table",
+          "caption": "Kandidat arc dari yang paling sering",
+          "columns": [
+            "Arc",
+            "Frekuensi",
+            "Dependency",
+            "Status",
+            "Alasan ditolak"
+          ],
+          "rows": [
+            [
+              "a → d",
+              30,
+              "0,968",
+              "diterima",
+              "-"
+            ],
+            [
+              "d → c",
+              30,
+              "0,968",
+              "diterima",
+              "-"
+            ],
+            [
+              "a → b",
+              10,
+              "0,909",
+              "diterima",
+              "-"
+            ],
+            [
+              "b → c",
+              10,
+              "0,909",
+              "diterima",
+              "-"
+            ]
+          ],
+          "cell_styles": [
+            [
+              null,
+              null,
+              null,
+              "accepted",
+              null
+            ],
+            [
+              null,
+              null,
+              null,
+              "accepted",
+              null
+            ],
+            [
+              null,
+              null,
+              null,
+              "accepted",
+              null
+            ],
+            [
+              null,
+              null,
+              null,
+              "accepted",
+              null
+            ]
+          ]
+        }
+      ],
+      "highlight": {
+        "places": [],
+        "transitions": [],
+        "arcs": [
+          "t_a->p1",
+          "p2->t_b",
+          "p1->tau_a_b",
+          "tau_a_b->p2",
+          "p5->t_d",
+          "p1->tau_a_d",
+          "tau_a_d->p5",
+          "t_b->p3",
+          "p4->t_c",
+          "p3->tau_b_c",
+          "tau_b_c->p4",
+          "t_d->p6",
+          "p6->tau_d_c",
+          "tau_d_c->p4"
+        ]
+      }
+    },
+    {
+      "id": "dependency_graph",
+      "title": "Dependency graph",
+      "explanation": "Arc yang lolos membentuk dependency graph: peta aktivitas mana yang memicu aktivitas mana. Graph ini belum menjelaskan apakah percabangan berarti memilih salah satu (XOR) atau menjalankan semuanya (AND). Itu ditentukan di langkah berikutnya.",
+      "formula": null,
+      "blocks": [
+        {
+          "type": "sets",
+          "items": [
+            {
+              "label": "Aktivitas",
+              "value": [
+                "a",
+                "b",
+                "c",
+                "d"
+              ]
+            },
+            {
+              "label": "Awal",
+              "value": [
+                "a"
+              ]
+            },
+            {
+              "label": "Akhir",
+              "value": [
+                "c"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "table",
+          "caption": "Arc pada dependency graph",
+          "columns": [
+            "Dari",
+            "Ke",
+            "Frekuensi",
+            "Dependency"
+          ],
+          "rows": [
+            [
+              "a (a)",
+              "b (b)",
+              10,
+              "0,909"
+            ],
+            [
+              "a (a)",
+              "d (c)",
+              30,
+              "0,968"
+            ],
+            [
+              "b (b)",
+              "c (d)",
+              10,
+              "0,909"
+            ],
+            [
+              "d (c)",
+              "c (d)",
+              30,
+              "0,968"
+            ]
+          ],
+          "cell_styles": null
+        }
+      ],
+      "highlight": {
+        "places": [
+          "p1",
+          "p2",
+          "p5",
+          "p3",
+          "p4",
+          "p6"
+        ],
+        "transitions": [
+          "t_a",
+          "t_b",
+          "t_c",
+          "t_d",
+          "tau_a_b",
+          "tau_a_d",
+          "tau_b_c",
+          "tau_d_c"
+        ],
+        "arcs": [
+          "t_a->p1",
+          "p2->t_b",
+          "p1->tau_a_b",
+          "tau_a_b->p2",
+          "p5->t_d",
+          "p1->tau_a_d",
+          "tau_a_d->p5",
+          "t_b->p3",
+          "p4->t_c",
+          "p3->tau_b_c",
+          "tau_b_c->p4",
+          "t_d->p6",
+          "p6->tau_d_c",
+          "tau_d_c->p4"
+        ]
+      }
+    },
+    {
+      "id": "gateways",
+      "title": "Analisis split dan join (AND atau XOR)",
+      "explanation": "Split adalah aktivitas dengan beberapa cabang keluar, join adalah aktivitas dengan beberapa cabang masuk. Kalau b dan c sering bersebelahan, keduanya dijalankan dalam kasus yang sama, jadi cabangnya AND. Kalau tidak pernah bersebelahan, biasanya hanya salah satu yang dipilih, jadi cabangnya XOR. Batasnya adalah and_threshold (0,1): nilai yang sama atau lebih besar berarti AND. Cabang yang saling XOR dikumpulkan dalam satu grup, dan antar grup bersifat AND. Loop panjang 1 tidak ikut dihitung.",
+      "formula": "split: a⇒(b∧c) = (|b>c| + |c>b|) / (|a>b| + |a>c| + 1);  join: (b∧c)⇒a = (|b>c| + |c>b|) / (|b>a| + |c>a| + 1)",
+      "blocks": [
+        {
+          "type": "table",
+          "caption": "Perhitungan setiap pasangan cabang",
+          "columns": [
+            "Titik",
+            "Ukuran",
+            "Perhitungan",
+            "Nilai",
+            "Jenis"
+          ],
+          "rows": [
+            [
+              "split a",
+              "a⇒(b∧d)",
+              "(0 + 0) / (10 + 30 + 1)",
+              "0,000",
+              "XOR"
+            ],
+            [
+              "join c",
+              "(b∧d)⇒c",
+              "(0 + 0) / (10 + 30 + 1)",
+              "0,000",
+              "XOR"
+            ]
+          ],
+          "cell_styles": [
+            [
+              null,
+              null,
+              null,
+              null,
+              "unrelated"
+            ],
+            [
+              null,
+              null,
+              null,
+              null,
+              "unrelated"
+            ]
+          ]
+        },
+        {
+          "type": "table",
+          "caption": "Hasil pengelompokan",
+          "columns": [
+            "Titik",
+            "Cabang"
+          ],
+          "rows": [
+            [
+              "split a",
+              "b XOR d"
+            ],
+            [
+              "join c",
+              "b XOR d"
+            ]
+          ],
+          "cell_styles": null
+        }
+      ],
+      "highlight": {
+        "places": [],
+        "transitions": [
+          "t_a",
+          "t_c"
+        ],
+        "arcs": []
+      }
+    },
+    {
+      "id": "conversion",
+      "title": "Konversi ke petri net",
+      "explanation": "Setiap aktivitas menjadi transition. Setiap grup cabang keluar mendapat satu place output dan setiap grup cabang masuk mendapat satu place input. Untuk setiap arc a → b dibuat silent transition τ(a,b), yaitu langkah bantu yang memindahkan token dari place output a ke place input b tanpa mewakili aktivitas nyata. Place source dan sink dihubungkan ke aktivitas awal dan akhir dengan cara yang sama. Setelah itu τ yang hanya meneruskan token dihapus dan kedua place-nya digabung. τ yang tersisa memang diperlukan, misalnya untuk menyatakan pilihan (XOR).",
+      "formula": "τ dihapus ⇔ τ satu-satunya konsumen place asal dan satu-satunya produsen place tujuan",
+      "blocks": [
+        {
+          "type": "table",
+          "caption": "Ukuran petri net",
+          "columns": [
+            "Elemen",
+            "Sebelum",
+            "Sesudah"
+          ],
+          "rows": [
+            [
+              "Place",
+              10,
+              8
+            ],
+            [
+              "Transition aktivitas",
+              4,
+              4
+            ],
+            [
+              "Transition τ",
+              6,
+              4
+            ],
+            [
+              "Arc",
+              20,
+              16
+            ]
+          ],
+          "cell_styles": null
+        },
+        {
+          "type": "table",
+          "caption": "Silent transition",
+          "columns": [
+            "τ",
+            "Dari place",
+            "Ke place",
+            "Penyederhanaan"
+          ],
+          "rows": [
+            [
+              "τ(source,a)",
+              "source",
+              "in_a",
+              "dihapus"
+            ],
+            [
+              "τ(a,b)",
+              "out_a{b,d}",
+              "in_b{a}",
+              "dipertahankan"
+            ],
+            [
+              "τ(a,d)",
+              "out_a{b,d}",
+              "in_d{a}",
+              "dipertahankan"
+            ],
+            [
+              "τ(b,c)",
+              "out_b{c}",
+              "in_c{b,d}",
+              "dipertahankan"
+            ],
+            [
+              "τ(d,c)",
+              "out_d{c}",
+              "in_c{b,d}",
+              "dipertahankan"
+            ],
+            [
+              "τ(c,sink)",
+              "out_c",
+              "sink",
+              "dihapus"
+            ]
+          ],
+          "cell_styles": null
+        }
+      ],
+      "highlight": {
+        "places": [
+          "source",
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p5",
+          "p6",
+          "sink"
+        ],
+        "transitions": [
+          "tau_a_b",
+          "tau_a_d",
+          "tau_b_c",
+          "tau_d_c"
+        ],
+        "arcs": []
+      }
+    },
+    {
+      "id": "petri_net",
+      "title": "Petri net akhir",
+      "explanation": "Transition (kotak) adalah aktivitas, place (lingkaran) adalah kondisi di antara aktivitas, dan arc (panah) menunjukkan aliran token. Kotak τ hanya langkah bantu dan tidak ada di event log. Model ini menggambarkan perilaku yang umum: case yang urutannya disaring sebagai noise memang tidak diikuti oleh model. Heuristic Miner juga tidak menjamin model selalu selesai dengan bersih (sound), terutama bila percabangannya rumit.",
+      "formula": null,
+      "blocks": [
+        {
+          "type": "text",
+          "content": "Petri net terdiri dari 8 place, 4 transition aktivitas, 4 transition τ, dan 16 arc."
+        },
+        {
+          "type": "table",
+          "caption": "Daftar transition aktivitas",
+          "columns": [
+            "Alias",
+            "Aktivitas",
+            "Jumlah event"
+          ],
+          "rows": [
+            [
+              "a",
+              "a",
+              40
+            ],
+            [
+              "b",
+              "b",
+              10
+            ],
+            [
+              "c",
+              "d",
+              40
+            ],
+            [
+              "d",
+              "c",
+              30
+            ]
+          ],
+          "cell_styles": null
+        }
+      ],
+      "highlight": {
+        "places": [],
+        "transitions": [],
+        "arcs": []
+      }
+    }
+  ],
+  "petri_net": {
+    "places": [
+      {
+        "id": "source",
+        "label": "source",
+        "type": "source"
+      },
+      {
+        "id": "p1",
+        "label": "out_a{b,d}",
+        "type": "normal"
+      },
+      {
+        "id": "p2",
+        "label": "in_b{a}",
+        "type": "normal"
+      },
+      {
+        "id": "p3",
+        "label": "out_b{c}",
+        "type": "normal"
+      },
+      {
+        "id": "p4",
+        "label": "in_c{b,d}",
+        "type": "normal"
+      },
+      {
+        "id": "p5",
+        "label": "in_d{a}",
+        "type": "normal"
+      },
+      {
+        "id": "p6",
+        "label": "out_d{c}",
+        "type": "normal"
+      },
+      {
+        "id": "sink",
+        "label": "sink",
+        "type": "sink"
+      }
+    ],
+    "transitions": [
+      {
+        "id": "t_a",
+        "alias": "a",
+        "label": "a",
+        "frequency": 40,
+        "silent": false
+      },
+      {
+        "id": "t_b",
+        "alias": "b",
+        "label": "b",
+        "frequency": 10,
+        "silent": false
+      },
+      {
+        "id": "t_c",
+        "alias": "c",
+        "label": "d",
+        "frequency": 40,
+        "silent": false
+      },
+      {
+        "id": "t_d",
+        "alias": "d",
+        "label": "c",
+        "frequency": 30,
+        "silent": false
+      },
+      {
+        "id": "tau_a_b",
+        "alias": "τ",
+        "label": "τ(a,b)",
+        "frequency": 10,
+        "silent": true
+      },
+      {
+        "id": "tau_a_d",
+        "alias": "τ",
+        "label": "τ(a,d)",
+        "frequency": 30,
+        "silent": true
+      },
+      {
+        "id": "tau_b_c",
+        "alias": "τ",
+        "label": "τ(b,c)",
+        "frequency": 10,
+        "silent": true
+      },
+      {
+        "id": "tau_d_c",
+        "alias": "τ",
+        "label": "τ(d,c)",
+        "frequency": 30,
+        "silent": true
+      }
+    ],
+    "arcs": [
+      {
+        "id": "source->t_a",
+        "source": "source",
+        "target": "t_a",
+        "frequency": 40,
+        "dependency": null
+      },
+      {
+        "id": "t_a->p1",
+        "source": "t_a",
+        "target": "p1",
+        "frequency": 40,
+        "dependency": null
+      },
+      {
+        "id": "p2->t_b",
+        "source": "p2",
+        "target": "t_b",
+        "frequency": 10,
+        "dependency": null
+      },
+      {
+        "id": "t_b->p3",
+        "source": "t_b",
+        "target": "p3",
+        "frequency": 10,
+        "dependency": null
+      },
+      {
+        "id": "p4->t_c",
+        "source": "p4",
+        "target": "t_c",
+        "frequency": 40,
+        "dependency": null
+      },
+      {
+        "id": "t_c->sink",
+        "source": "t_c",
+        "target": "sink",
+        "frequency": 40,
+        "dependency": null
+      },
+      {
+        "id": "p5->t_d",
+        "source": "p5",
+        "target": "t_d",
+        "frequency": 30,
+        "dependency": null
+      },
+      {
+        "id": "t_d->p6",
+        "source": "t_d",
+        "target": "p6",
+        "frequency": 30,
+        "dependency": null
+      },
+      {
+        "id": "p1->tau_a_b",
+        "source": "p1",
+        "target": "tau_a_b",
+        "frequency": 10,
+        "dependency": 0.9090909090909091
+      },
+      {
+        "id": "tau_a_b->p2",
+        "source": "tau_a_b",
+        "target": "p2",
+        "frequency": 10,
+        "dependency": null
+      },
+      {
+        "id": "p1->tau_a_d",
+        "source": "p1",
+        "target": "tau_a_d",
+        "frequency": 30,
+        "dependency": 0.967741935483871
+      },
+      {
+        "id": "tau_a_d->p5",
+        "source": "tau_a_d",
+        "target": "p5",
+        "frequency": 30,
+        "dependency": null
+      },
+      {
+        "id": "p3->tau_b_c",
+        "source": "p3",
+        "target": "tau_b_c",
+        "frequency": 10,
+        "dependency": 0.9090909090909091
+      },
+      {
+        "id": "tau_b_c->p4",
+        "source": "tau_b_c",
+        "target": "p4",
+        "frequency": 10,
+        "dependency": null
+      },
+      {
+        "id": "p6->tau_d_c",
+        "source": "p6",
+        "target": "tau_d_c",
+        "frequency": 30,
+        "dependency": 0.967741935483871
+      },
+      {
+        "id": "tau_d_c->p4",
+        "source": "tau_d_c",
+        "target": "p4",
+        "frequency": 30,
+        "dependency": null
+      }
+    ]
+  },
+  "warnings": [],
+  "stats": {
+    "arcs_accepted": 4,
+    "arcs_rejected": 0,
+    "arcs_forced": 0,
+    "num_places": 8,
+    "num_transitions": 8,
+    "num_transitions_visible": 4,
+    "num_transitions_silent": 4,
+    "num_arcs": 16,
+    "stopped_early": false,
+    "execution_time_ms": 1.0
+  },
+  "parameters": {
+    "dependency_threshold": 0.9,
+    "min_frequency_pct": 2.0,
+    "min_frequency": 1,
+    "relative_to_best": 0.05,
+    "loop1_threshold": 0.9,
+    "loop2_threshold": 0.9,
+    "and_threshold": 0.1,
+    "all_tasks_connected": true
+  }
+}

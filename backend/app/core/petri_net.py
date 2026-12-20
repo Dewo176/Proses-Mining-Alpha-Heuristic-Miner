@@ -27,6 +27,10 @@ class Arc(_Strict):
     id: str
     source: str
     target: str
+    # Hanya diisi Heuristic Miner; Alpha Miner tidak memakai frekuensi.
+    frequency: int | None = None
+    # Diisi pada tepat satu arc untuk setiap arc a → b di dependency graph.
+    dependency: float | None = None
 
 
 class PetriNet(_Strict):

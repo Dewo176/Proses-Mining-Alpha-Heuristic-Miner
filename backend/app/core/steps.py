@@ -94,6 +94,11 @@ class MinerResult(_Strict):
 # Pembantu untuk menyusun blocks
 # --------------------------------------------------------------------------
 
+def integer(value: int) -> str:
+    """Format ribuan gaya Indonesia: 30000 menjadi 30.000."""
+    return f"{value:,}".replace(",", ".")
+
+
 def percent(part: int, total: int) -> str:
     percentage = 100 * part / total
     if 0 < percentage < 0.01:

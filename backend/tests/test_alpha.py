@@ -207,7 +207,7 @@ def test_rare_self_loop_is_not_reported_as_noise_pair():
 
 @pytest.mark.parametrize(
     "variants, message",
-    [(TOO_MANY_PAIRS, "5000 pasangan"), (TOO_MANY_ACTIVITIES, "31 aktivitas")],
+    [(TOO_MANY_PAIRS, "5.000 pasangan"), (TOO_MANY_ACTIVITIES, "31 aktivitas")],
 )
 def test_safety_limits_stop_with_warning(variants, message):
     result = mine_alpha(variants)

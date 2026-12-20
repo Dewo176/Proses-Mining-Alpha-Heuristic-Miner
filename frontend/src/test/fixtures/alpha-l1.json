@@ -1,0 +1,887 @@
+{
+  "algorithm": "alpha",
+  "aliases": {
+    "a": "a",
+    "b": "b",
+    "c": "c",
+    "d": "d",
+    "e": "e"
+  },
+  "steps": [
+    {
+      "id": "event_log",
+      "title": "Event log sebagai kumpulan trace",
+      "explanation": "Setiap case diringkas menjadi trace, yaitu urutan aktivitasnya menurut waktu. Supaya ringkas, nama aktivitas diganti alias huruf. Case dengan urutan yang sama digabung menjadi satu varian; angka setelah tanda ^ adalah jumlah case yang mengikuti varian itu.",
+      "formula": "L = [σ₁^n₁, σ₂^n₂, ...]",
+      "blocks": [
+        {
+          "type": "text",
+          "content": "L = [<a,b,c,d>^3, <a,c,b,d>^2, <a,e,d>^1]"
+        },
+        {
+          "type": "table",
+          "caption": "Varian dari yang paling sering",
+          "columns": [
+            "No",
+            "Trace",
+            "Jumlah case",
+            "Persentase"
+          ],
+          "rows": [
+            [
+              1,
+              "<a,b,c,d>",
+              3,
+              "50,00%"
+            ],
+            [
+              2,
+              "<a,c,b,d>",
+              2,
+              "33,33%"
+            ],
+            [
+              3,
+              "<a,e,d>",
+              1,
+              "16,67%"
+            ]
+          ],
+          "cell_styles": null
+        }
+      ],
+      "highlight": {
+        "places": [],
+        "transitions": [],
+        "arcs": []
+      }
+    },
+    {
+      "id": "activity_sets",
+      "title": "Himpunan aktivitas: T_L, T_I, dan T_O",
+      "explanation": "T_L berisi semua aktivitas yang muncul di log; masing-masing akan menjadi satu transition. T_I berisi aktivitas yang pernah menjadi awal trace, dan T_O berisi aktivitas yang pernah menjadi akhir trace. Satu case saja sudah cukup untuk memasukkan aktivitas ke T_I atau T_O, jadi perhatikan jumlah case-nya di tabel: angka yang sangat kecil bisa jadi hanya noise.",
+      "formula": "T_L = {t | ∃σ∈L: t∈σ},  T_I = {t | ∃σ∈L: t = first(σ)},  T_O = {t | ∃σ∈L: t = last(σ)}",
+      "blocks": [
+        {
+          "type": "sets",
+          "items": [
+            {
+              "label": "T_L",
+              "value": [
+                "a",
+                "b",
+                "c",
+                "d",
+                "e"
+              ]
+            },
+            {
+              "label": "T_I",
+              "value": [
+                "a"
+              ]
+            },
+            {
+              "label": "T_O",
+              "value": [
+                "d"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "table",
+          "caption": "Alias dan peran setiap aktivitas",
+          "columns": [
+            "Alias",
+            "Aktivitas",
+            "Jumlah event",
+            "Case yang dimulai di sini",
+            "Case yang berakhir di sini"
+          ],
+          "rows": [
+            [
+              "a",
+              "a",
+              6,
+              6,
+              0
+            ],
+            [
+              "b",
+              "b",
+              5,
+              0,
+              0
+            ],
+            [
+              "c",
+              "c",
+              5,
+              0,
+              0
+            ],
+            [
+              "d",
+              "d",
+              6,
+              0,
+              6
+            ],
+            [
+              "e",
+              "e",
+              1,
+              0,
+              0
+            ]
+          ],
+          "cell_styles": null
+        }
+      ],
+      "highlight": {
+        "places": [],
+        "transitions": [
+          "t_a",
+          "t_d"
+        ],
+        "arcs": []
+      }
+    },
+    {
+      "id": "directly_follows",
+      "title": "Relasi directly-follows (a > b)",
+      "explanation": "a > b berarti ada trace yang di dalamnya b terjadi tepat setelah a. Frekuensinya ditampilkan sebagai informasi saja: Alpha Miner hanya melihat apakah relasi itu ADA atau TIDAK. Pasangan yang muncul satu kali diperlakukan sama dengan pasangan yang muncul ribuan kali. Inilah sebabnya Alpha Miner peka terhadap noise.",
+      "formula": "a > b  ⇔  ∃σ = <t₁,...,tₙ> ∈ L, ∃i: tᵢ = a dan tᵢ₊₁ = b",
+      "blocks": [
+        {
+          "type": "table",
+          "caption": "Pasangan directly-follows",
+          "columns": [
+            "Relasi",
+            "Frekuensi"
+          ],
+          "rows": [
+            [
+              "a > b",
+              3
+            ],
+            [
+              "b > c",
+              3
+            ],
+            [
+              "c > d",
+              3
+            ],
+            [
+              "a > c",
+              2
+            ],
+            [
+              "b > d",
+              2
+            ],
+            [
+              "c > b",
+              2
+            ],
+            [
+              "a > e",
+              1
+            ],
+            [
+              "e > d",
+              1
+            ]
+          ],
+          "cell_styles": null
+        }
+      ],
+      "highlight": {
+        "places": [],
+        "transitions": [],
+        "arcs": []
+      }
+    },
+    {
+      "id": "footprint",
+      "title": "Footprint matrix",
+      "explanation": "Setiap pasangan aktivitas dibandingkan dari dua arah, lalu diberi tepat satu relasi. Baca dari baris ke kolom: isi baris a kolom b adalah hubungan a terhadap b. Diagonal memperlihatkan hubungan aktivitas dengan dirinya sendiri: # berarti normal, || berarti aktivitas itu pernah berulang langsung (self-loop).",
+      "formula": "a → b ⇔ a > b dan tidak b > a;  a || b ⇔ a > b dan b > a;  a # b ⇔ tidak a > b dan tidak b > a",
+      "blocks": [
+        {
+          "type": "table",
+          "caption": "Footprint matrix",
+          "columns": [
+            "",
+            "a",
+            "b",
+            "c",
+            "d",
+            "e"
+          ],
+          "rows": [
+            [
+              "a",
+              "#",
+              "→",
+              "→",
+              "#",
+              "→"
+            ],
+            [
+              "b",
+              "←",
+              "#",
+              "||",
+              "→",
+              "#"
+            ],
+            [
+              "c",
+              "←",
+              "||",
+              "#",
+              "→",
+              "#"
+            ],
+            [
+              "d",
+              "#",
+              "←",
+              "←",
+              "#",
+              "←"
+            ],
+            [
+              "e",
+              "←",
+              "#",
+              "#",
+              "→",
+              "#"
+            ]
+          ],
+          "cell_styles": [
+            [
+              null,
+              "unrelated",
+              "causal",
+              "causal",
+              "unrelated",
+              "causal"
+            ],
+            [
+              null,
+              "reverse",
+              "unrelated",
+              "parallel",
+              "causal",
+              "unrelated"
+            ],
+            [
+              null,
+              "reverse",
+              "parallel",
+              "unrelated",
+              "causal",
+              "unrelated"
+            ],
+            [
+              null,
+              "unrelated",
+              "reverse",
+              "reverse",
+              "unrelated",
+              "reverse"
+            ],
+            [
+              null,
+              "reverse",
+              "unrelated",
+              "unrelated",
+              "causal",
+              "unrelated"
+            ]
+          ]
+        },
+        {
+          "type": "table",
+          "caption": "Aturan penentuan relasi",
+          "columns": [
+            "Relasi",
+            "a > b ada?",
+            "b > a ada?",
+            "Arti"
+          ],
+          "rows": [
+            [
+              "→",
+              "ya",
+              "tidak",
+              "a menyebabkan b (berurutan)"
+            ],
+            [
+              "←",
+              "tidak",
+              "ya",
+              "b menyebabkan a (kebalikannya)"
+            ],
+            [
+              "||",
+              "ya",
+              "ya",
+              "a dan b dianggap paralel"
+            ],
+            [
+              "#",
+              "tidak",
+              "tidak",
+              "tidak pernah bersebelahan"
+            ]
+          ],
+          "cell_styles": [
+            [
+              "causal",
+              null,
+              null,
+              null
+            ],
+            [
+              "reverse",
+              null,
+              null,
+              null
+            ],
+            [
+              "parallel",
+              null,
+              null,
+              null
+            ],
+            [
+              "unrelated",
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "highlight": {
+        "places": [],
+        "transitions": [],
+        "arcs": []
+      }
+    },
+    {
+      "id": "x_l",
+      "title": "Mencari pasangan kandidat place (X_L)",
+      "explanation": "Place menghubungkan sekelompok aktivitas A dengan sekelompok aktivitas B. Pasangan (A,B) sah bila setiap anggota A menyebabkan (→) setiap anggota B, sedangkan sesama anggota A saling # dan sesama anggota B juga saling #. Pencarian dimulai dari pasangan terkecil ({a},{b}) dengan a → b, lalu diperbesar satu anggota demi satu selama syaratnya masih terpenuhi.",
+      "formula": "X_L = {(A,B) | A,B ≠ ∅, ∀a∈A ∀b∈B: a → b, ∀a₁,a₂∈A: a₁ # a₂, ∀b₁,b₂∈B: b₁ # b₂}",
+      "blocks": [
+        {
+          "type": "sets",
+          "items": [
+            {
+              "label": "X_L",
+              "value": [
+                "({a},{b})",
+                "({a},{c})",
+                "({a},{e})",
+                "({b},{d})",
+                "({c},{d})",
+                "({e},{d})",
+                "({a},{b,e})",
+                "({a},{c,e})",
+                "({b,e},{d})",
+                "({c,e},{d})"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "table",
+          "caption": "Contoh kandidat yang ditolak (maksimal 50)",
+          "columns": [
+            "Kandidat",
+            "Alasan ditolak"
+          ],
+          "rows": [
+            [
+              "({b},{c})",
+              "b || c, padahal harus b → c"
+            ],
+            [
+              "({c},{b})",
+              "c || b, padahal harus c → b"
+            ],
+            [
+              "({a},{b,c})",
+              "b || c, padahal anggota himpunan yang sama harus saling #"
+            ],
+            [
+              "({b,c},{d})",
+              "b || c, padahal anggota himpunan yang sama harus saling #"
+            ],
+            [
+              "({a},{b,c,e})",
+              "b || c, padahal anggota himpunan yang sama harus saling #"
+            ],
+            [
+              "({b,c,e},{d})",
+              "b || c, padahal anggota himpunan yang sama harus saling #"
+            ]
+          ],
+          "cell_styles": null
+        }
+      ],
+      "highlight": {
+        "places": [],
+        "transitions": [],
+        "arcs": []
+      }
+    },
+    {
+      "id": "y_l",
+      "title": "Menyisakan pasangan maksimal (Y_L)",
+      "explanation": "Banyak pasangan X_L hanyalah bagian dari pasangan yang lebih besar. Kalau semuanya dijadikan place, petri net penuh place yang mubazir. Karena itu hanya pasangan terbesar yang disimpan, yaitu yang tidak termuat di pasangan lain. Setiap anggota Y_L akan menjadi satu place.",
+      "formula": "Y_L = {(A,B)∈X_L | ∀(A',B')∈X_L: A⊆A' dan B⊆B' ⇒ (A,B) = (A',B')}",
+      "blocks": [
+        {
+          "type": "sets",
+          "items": [
+            {
+              "label": "Y_L",
+              "value": [
+                "({a},{b,e})",
+                "({a},{c,e})",
+                "({b,e},{d})",
+                "({c,e},{d})"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "table",
+          "caption": "Pasangan X_L yang dibuang",
+          "columns": [
+            "Dibuang",
+            "Sudah tercakup oleh"
+          ],
+          "rows": [
+            [
+              "({a},{b})",
+              "({a},{b,e})"
+            ],
+            [
+              "({a},{c})",
+              "({a},{c,e})"
+            ],
+            [
+              "({a},{e})",
+              "({a},{b,e}), ({a},{c,e})"
+            ],
+            [
+              "({b},{d})",
+              "({b,e},{d})"
+            ],
+            [
+              "({c},{d})",
+              "({c,e},{d})"
+            ],
+            [
+              "({e},{d})",
+              "({b,e},{d}), ({c,e},{d})"
+            ]
+          ],
+          "cell_styles": null
+        }
+      ],
+      "highlight": {
+        "places": [
+          "p1",
+          "p2",
+          "p3",
+          "p4"
+        ],
+        "transitions": [],
+        "arcs": []
+      }
+    },
+    {
+      "id": "places",
+      "title": "Menentukan place (P_L)",
+      "explanation": "Setiap pasangan (A,B) di Y_L menjadi satu place p_(A,B): terisi token setelah salah satu aktivitas A selesai, dan tokennya dipakai oleh salah satu aktivitas B. Ditambah dua place khusus: i_L sebagai titik awal proses dan o_L sebagai titik akhir.",
+      "formula": "P_L = {p_(A,B) | (A,B)∈Y_L} ∪ {i_L, o_L}",
+      "blocks": [
+        {
+          "type": "table",
+          "caption": "Daftar place",
+          "columns": [
+            "Id",
+            "Place",
+            "Diisi oleh",
+            "Dipakai oleh"
+          ],
+          "rows": [
+            [
+              "i_L",
+              "i_L",
+              "(awal proses)",
+              "a"
+            ],
+            [
+              "p1",
+              "p_({a},{b,e})",
+              "a",
+              "b, e"
+            ],
+            [
+              "p2",
+              "p_({a},{c,e})",
+              "a",
+              "c, e"
+            ],
+            [
+              "p3",
+              "p_({b,e},{d})",
+              "b, e",
+              "d"
+            ],
+            [
+              "p4",
+              "p_({c,e},{d})",
+              "c, e",
+              "d"
+            ],
+            [
+              "o_L",
+              "o_L",
+              "d",
+              "(akhir proses)"
+            ]
+          ],
+          "cell_styles": null
+        }
+      ],
+      "highlight": {
+        "places": [
+          "i_L",
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "o_L"
+        ],
+        "transitions": [],
+        "arcs": []
+      }
+    },
+    {
+      "id": "arcs",
+      "title": "Menghubungkan place dan transition (F_L)",
+      "explanation": "Untuk setiap place p_(A,B), tarik panah dari semua aktivitas A ke place itu, lalu dari place itu ke semua aktivitas B. Terakhir, i_L dihubungkan ke semua aktivitas awal (T_I) dan semua aktivitas akhir (T_O) dihubungkan ke o_L.",
+      "formula": "F_L = {(a,p_(A,B)) | (A,B)∈Y_L, a∈A} ∪ {(p_(A,B),b) | (A,B)∈Y_L, b∈B} ∪ {(i_L,t) | t∈T_I} ∪ {(t,o_L) | t∈T_O}",
+      "blocks": [
+        {
+          "type": "sets",
+          "items": [
+            {
+              "label": "F_L",
+              "value": [
+                "(i_L, a)",
+                "(a, p_({a},{b,e}))",
+                "(p_({a},{b,e}), b)",
+                "(p_({a},{b,e}), e)",
+                "(a, p_({a},{c,e}))",
+                "(p_({a},{c,e}), c)",
+                "(p_({a},{c,e}), e)",
+                "(b, p_({b,e},{d}))",
+                "(e, p_({b,e},{d}))",
+                "(p_({b,e},{d}), d)",
+                "(c, p_({c,e},{d}))",
+                "(e, p_({c,e},{d}))",
+                "(p_({c,e},{d}), d)",
+                "(d, o_L)"
+              ]
+            }
+          ]
+        }
+      ],
+      "highlight": {
+        "places": [],
+        "transitions": [],
+        "arcs": [
+          "i_L->t_a",
+          "t_a->p1",
+          "p1->t_b",
+          "p1->t_e",
+          "t_a->p2",
+          "p2->t_c",
+          "p2->t_e",
+          "t_b->p3",
+          "t_e->p3",
+          "p3->t_d",
+          "t_c->p4",
+          "t_e->p4",
+          "p4->t_d",
+          "t_d->o_L"
+        ]
+      }
+    },
+    {
+      "id": "petri_net",
+      "title": "Petri net akhir",
+      "explanation": "Hasil akhir adalah gabungan ketiganya: transition (kotak) adalah aktivitas, place (lingkaran) adalah kondisi di antara aktivitas, dan arc (panah) menunjukkan aliran token. Sebuah transition hanya bisa berjalan bila semua place yang masuk ke transition itu berisi token.",
+      "formula": "α(L) = (P_L, T_L, F_L)",
+      "blocks": [
+        {
+          "type": "text",
+          "content": "Petri net terdiri dari 6 place, 5 transition, dan 14 arc."
+        },
+        {
+          "type": "table",
+          "caption": "Daftar transition",
+          "columns": [
+            "Alias",
+            "Aktivitas",
+            "Jumlah event"
+          ],
+          "rows": [
+            [
+              "a",
+              "a",
+              6
+            ],
+            [
+              "b",
+              "b",
+              5
+            ],
+            [
+              "c",
+              "c",
+              5
+            ],
+            [
+              "d",
+              "d",
+              6
+            ],
+            [
+              "e",
+              "e",
+              1
+            ]
+          ],
+          "cell_styles": null
+        }
+      ],
+      "highlight": {
+        "places": [],
+        "transitions": [],
+        "arcs": []
+      }
+    },
+    {
+      "id": "diagnostics",
+      "title": "Diagnostik: seberapa bisa dipercaya model ini?",
+      "explanation": "Alpha Miner mengasumsikan event log lengkap dan bebas noise. Langkah ini memeriksa tanda-tanda bahwa asumsi itu tidak terpenuhi: transition yang tidak terhubung lengkap, loop pendek yang tidak bisa dimodelkan, dan pasangan paralel yang sebenarnya hanya noise.",
+      "formula": null,
+      "blocks": [
+        {
+          "type": "text",
+          "content": "Tidak ditemukan masalah dari pemeriksaan di atas."
+        }
+      ],
+      "highlight": {
+        "places": [],
+        "transitions": [],
+        "arcs": []
+      }
+    }
+  ],
+  "petri_net": {
+    "places": [
+      {
+        "id": "i_L",
+        "label": "i_L",
+        "type": "source"
+      },
+      {
+        "id": "p1",
+        "label": "p_({a},{b,e})",
+        "type": "normal"
+      },
+      {
+        "id": "p2",
+        "label": "p_({a},{c,e})",
+        "type": "normal"
+      },
+      {
+        "id": "p3",
+        "label": "p_({b,e},{d})",
+        "type": "normal"
+      },
+      {
+        "id": "p4",
+        "label": "p_({c,e},{d})",
+        "type": "normal"
+      },
+      {
+        "id": "o_L",
+        "label": "o_L",
+        "type": "sink"
+      }
+    ],
+    "transitions": [
+      {
+        "id": "t_a",
+        "alias": "a",
+        "label": "a",
+        "frequency": 6,
+        "silent": false
+      },
+      {
+        "id": "t_b",
+        "alias": "b",
+        "label": "b",
+        "frequency": 5,
+        "silent": false
+      },
+      {
+        "id": "t_c",
+        "alias": "c",
+        "label": "c",
+        "frequency": 5,
+        "silent": false
+      },
+      {
+        "id": "t_d",
+        "alias": "d",
+        "label": "d",
+        "frequency": 6,
+        "silent": false
+      },
+      {
+        "id": "t_e",
+        "alias": "e",
+        "label": "e",
+        "frequency": 1,
+        "silent": false
+      }
+    ],
+    "arcs": [
+      {
+        "id": "i_L->t_a",
+        "source": "i_L",
+        "target": "t_a",
+        "frequency": null,
+        "dependency": null
+      },
+      {
+        "id": "t_a->p1",
+        "source": "t_a",
+        "target": "p1",
+        "frequency": null,
+        "dependency": null
+      },
+      {
+        "id": "p1->t_b",
+        "source": "p1",
+        "target": "t_b",
+        "frequency": null,
+        "dependency": null
+      },
+      {
+        "id": "p1->t_e",
+        "source": "p1",
+        "target": "t_e",
+        "frequency": null,
+        "dependency": null
+      },
+      {
+        "id": "t_a->p2",
+        "source": "t_a",
+        "target": "p2",
+        "frequency": null,
+        "dependency": null
+      },
+      {
+        "id": "p2->t_c",
+        "source": "p2",
+        "target": "t_c",
+        "frequency": null,
+        "dependency": null
+      },
+      {
+        "id": "p2->t_e",
+        "source": "p2",
+        "target": "t_e",
+        "frequency": null,
+        "dependency": null
+      },
+      {
+        "id": "t_b->p3",
+        "source": "t_b",
+        "target": "p3",
+        "frequency": null,
+        "dependency": null
+      },
+      {
+        "id": "t_e->p3",
+        "source": "t_e",
+        "target": "p3",
+        "frequency": null,
+        "dependency": null
+      },
+      {
+        "id": "p3->t_d",
+        "source": "p3",
+        "target": "t_d",
+        "frequency": null,
+        "dependency": null
+      },
+      {
+        "id": "t_c->p4",
+        "source": "t_c",
+        "target": "p4",
+        "frequency": null,
+        "dependency": null
+      },
+      {
+        "id": "t_e->p4",
+        "source": "t_e",
+        "target": "p4",
+        "frequency": null,
+        "dependency": null
+      },
+      {
+        "id": "p4->t_d",
+        "source": "p4",
+        "target": "t_d",
+        "frequency": null,
+        "dependency": null
+      },
+      {
+        "id": "t_d->o_L",
+        "source": "t_d",
+        "target": "o_L",
+        "frequency": null,
+        "dependency": null
+      }
+    ]
+  },
+  "warnings": [],
+  "stats": {
+    "num_places": 6,
+    "num_transitions": 5,
+    "num_arcs": 14,
+    "size_x_l": 10,
+    "size_y_l": 4,
+    "stopped_early": false,
+    "execution_time_ms": 1.0
+  }
+}

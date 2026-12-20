@@ -1,0 +1,104 @@
+import type { HeuristicParameters, HeuristicSettings } from '../../api/types'
+import { formatDecimal, formatInteger } from '../../lib/format'
+
+interface SliderSpec {
+  name: Exclude<keyof HeuristicSettings, 'all_tasks_connected'>
+  label: string
+  hint: string
+}
+
+const MAIN_SLIDERS: SliderSpec[] = [
+  {
+    name: 'dependency_threshold',
+    label: 'Dependency minimal',
+    hint: 'Makin tinggi, makin sedikit arc',
+  },
+  { name: 'min_frequency_pct', label: 'Frekuensi minimal', hint: '' },
+  {
+    name: 'relative_to_best',
+    label: 'Selisih dari arc terbaik',
+    hint: 'Makin kecil, makin ketat',
+  },
+  { name: 'and_threshold', label: 'Batas AND', hint: 'Di bawah ini, cabang dianggap XOR' },
+]
+
+const LOOP_SLIDERS: SliderSpec[] = [
+  { name: 'loop1_threshold', label: 'Loop panjang 1', hint: 'Aktivitas yang langsung berulang' },
+  { name: 'loop2_threshold', label: 'Loop panjang 2', hint: 'Dua aktivitas yang bergantian' },
+]
+
+interface Props {
+  /** Hanya nilai yang diubah pengguna; sisanya mengikuti default backend. */
+  overrides: Partial<HeuristicSettings>
+  onChange: (overrides: Partial<HeuristicSettings>) => void
+  /** Nilai yang dipakai backend pada hasil terakhir. */
+  used: HeuristicParameters
+  numCases: number
+}
+
+export function ParameterPanel({ overrides, onChange, used, numCases }: Props) {
+  function slider({ name, label, hint }: SliderSpec) {
+    const value = overrides[name] ?? used[name] ?? 0
+    const isPercent = name === 'min_frequency_pct'
+    const text = isPercent ? `${formatDecimal(value, 1)}%` : formatDecimal(value, 2)
+    return (
+      <div key={name}>
+        <div className="flex justify-between gap-2 font-semibold">
+          <label htmlFor={name}>{label}</label>
+          <output htmlFor={name} className="tabular-nums">
+            {text}
+          </output>
+        </div>
+        <input
+          id={name}
+          type="range"
+          aria-valuetext={text}
+          min={0}
+          // Backend menerima sampai 100%, tetapi rentang yang berguna ada di bawah 10%.
+          max={isPercent ? 10 : 1}
+          step={isPercent ? 0.1 : 0.01}
+          value={value}
+          onChange={(event) => onChange({ ...overrides, [name]: Number(event.target.value) })}
+          className="block w-full"
+        />
+        <p className="text-sm text-muted">
+          {isPercent
+            ? `Minimal ${formatInteger(used.min_frequency)} kali dari ${formatInteger(numCases)} case`
+            : hint}
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <section aria-label="Parameter Heuristic Miner" className="card px-4 py-2.5">
+      <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
+        {MAIN_SLIDERS.map(slider)}
+      </div>
+      <div className="mt-1 flex flex-wrap items-start gap-x-6 gap-y-2">
+        <label className="flex items-center gap-2 py-1 font-semibold">
+          <input
+            type="checkbox"
+            className="size-5"
+            checked={overrides.all_tasks_connected ?? used.all_tasks_connected}
+            onChange={(event) =>
+              onChange({ ...overrides, all_tasks_connected: event.target.checked })
+            }
+          />
+          Hubungkan semua aktivitas
+        </label>
+        <details className="min-w-64 flex-1 py-1">
+          <summary className="w-fit font-semibold">Pengaturan lanjutan</summary>
+          <div className="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-2">{LOOP_SLIDERS.map(slider)}</div>
+        </details>
+        <button
+          className="btn"
+          disabled={Object.keys(overrides).length === 0}
+          onClick={() => onChange({})}
+        >
+          Reset ke default
+        </button>
+      </div>
+    </section>
+  )
+}
