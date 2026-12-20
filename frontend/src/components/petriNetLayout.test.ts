@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { collidingLabels, exportScale, layoutSpacing, type Box } from './petriNetLayout'
+import { collidingLabels, exportScale, layoutSpacing, pdfScale, type Box } from './petriNetLayout'
 
 const box = (x: number, y: number, width = 10, height = 10): Box => ({
   x1: x,
@@ -35,4 +35,10 @@ it('mengecilkan gambar ekspor hanya bila petri net sangat besar', () => {
     expect(width * scale * height * scale).toBeLessThanOrEqual(50_000_000)
     expect(width * scale).toBeLessThanOrEqual(16_000)
   }
+})
+
+it('menghitung skala PDF dari orientasi yang paling menguntungkan', () => {
+  const [wide, tall] = [pdfScale(2000, 500), pdfScale(500, 2000)]
+  expect(wide).toBeCloseTo((265 / 25.4) * 72 / 2000)
+  expect(tall).toBeCloseTo((231 / 25.4) * 72 / 2000)
 })

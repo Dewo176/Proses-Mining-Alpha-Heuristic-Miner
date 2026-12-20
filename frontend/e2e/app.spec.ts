@@ -148,6 +148,7 @@ test('alur demo: upload, Alpha Miner, lalu Heuristic Miner', async ({ page }) =>
   expect(await idsOf(page, '.problem')).toEqual([])
   // Jalur lurus cukup lega, jadi semua label dependency harus tampil.
   expect(await idsOf(page, '.label-hidden')).toEqual([])
+  await expect(page.getByLabel('Legenda')).not.toContainText('Silent transition')
   await screenshotBothSizes(page, '08-heuristic-default')
 
   // min_frequency_pct ke 0: arc noise ikut masuk
@@ -168,9 +169,10 @@ test('alur demo: upload, Alpha Miner, lalu Heuristic Miner', async ({ page }) =>
   )
   await screenshot(page, '09-heuristic-peringatan-terbuka')
 
-  // Legenda bisa diciutkan
+  // Legenda hanya memuat jenis elemen yang ada, dan bisa diciutkan
   const legend = page.getByLabel('Legenda')
-  await expect(legend).toContainText('Masalah struktural')
+  await expect(legend).toContainText('Silent transition')
+  await expect(legend).not.toContainText('Masalah struktural')
   await legend.getByRole('button', { name: 'Ciutkan' }).click()
   await expect(legend.getByRole('listitem')).toHaveCount(0)
 
@@ -219,8 +221,11 @@ async function exportPdf(page: Page, name: string, ...pages: string[]) {
     ['e2e/render_pdf_pages.py', target, `test-results/${name}`, ...pages],
     { encoding: 'utf-8' },
   )
-  const report = JSON.parse(output) as { pages: number; files: string[] }
-  console.log(`${name}: ${report.pages} halaman, ${Math.round(statSync(target).size / 1024)} KB`)
+  const report = JSON.parse(output) as { pages: number; files: string[]; textPoints: number }
+  const size = Math.round(statSync(target).size / 1024)
+  console.log(`${name}: ${report.pages} halaman, ${size} KB, teks petri net ${report.textPoints} pt`)
+  // Teks di dalam kotak transition harus terbaca di kertas.
+  expect(report.textPoints).toBeGreaterThanOrEqual(8)
   return { ...report, filename: file.suggestedFilename() }
 }
 

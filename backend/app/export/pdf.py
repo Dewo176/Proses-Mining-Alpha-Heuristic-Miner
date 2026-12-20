@@ -69,12 +69,19 @@ SECTION = ParagraphStyle(
 LABEL = ParagraphStyle("label", CELL, fontName=BOLD)
 WARNING = ParagraphStyle("warning", CELL, fontSize=9, leading=13, textColor="#461901")
 
-PROBLEM = colors.HexColor("#ea580c")  # sama dengan PetriNetView.tsx
-LANDSCAPE_HEIGHT = landscape(A4)[1] - 2 * MARGIN
-# Ruang di halaman petri net untuk judul, legenda, dan tabel alias yang pendek.
-BESIDE_PICTURE = 60 * mm
+PROBLEM = colors.HexColor("#ea580c")  # sama dengan petriNetStyle.ts
+# Judul, legenda, dan keterangan di halaman petri net. Frontend memakai angka yang
+# sama (PDF_AREAS di petriNetLayout.ts) untuk memilih arah layout.
+AROUND_PICTURE = 34 * mm
+PICTURE_AREAS = {
+    "portrait": (PORTRAIT_WIDTH, A4[1] - 2 * MARGIN - AROUND_PICTURE),
+    "landscape": (LANDSCAPE_WIDTH, A4[0] - 2 * MARGIN - AROUND_PICTURE),
+}
+# Teks di gambar tingginya 24 piksel pada skala ekspor 3.
+TEXT_PIXELS = 72
+MIN_TEXT_POINTS = 8
 # Batas pembesaran. Tanpa ini petri net kecil melar selebar halaman.
-POINTS_PER_PIXEL = 0.2
+MAX_TEXT_POINTS = 14
 
 # Cache font ReportLab dipakai bersama, sedangkan request dilayani banyak thread.
 _build_lock = Lock()
@@ -101,13 +108,15 @@ def build_pdf(
     def make_canvas(*args, **kwargs) -> Canvas:
         return _NumberedCanvas(*args, footer=method, **kwargs)
 
+    aliases = _alias_table(result.aliases)
+    orientation, scale = _fit_picture(image, aliases) if image else ("portrait", 0)
     story = [
         *_title_page(dataset, result, created_at),
         *_warnings(dataset, result),
-        NextPageTemplate("landscape"),
+        NextPageTemplate(orientation),
         PageBreak(),
-        *_petri_net_page(result, image),
-        *_steps(result.steps),
+        *_petri_net_page(result, image, scale, aliases),
+        *_steps(result.steps, orientation),
     ]
     with _build_lock:
         document.build(story, canvasmaker=make_canvas)
@@ -290,18 +299,32 @@ def _warnings(dataset: StoredDataset, result: MinerResult) -> list[Flowable]:
 # Halaman petri net
 # --------------------------------------------------------------------------
 
-def _petri_net_page(result: MinerResult, image: PilImage | None) -> list[Flowable]:
+def _fit_picture(image: PilImage, aliases: Table) -> tuple[str, float]:
+    """Orientasi halaman dan skala (pt per piksel) yang membuat gambar terbesar.
+
+    Tabel alias diberi tempat di halaman yang sama, kecuali bila teks di gambar
+    jadi terlalu kecil. Nama aktivitas toh sudah tertulis di dalam gambar.
+    """
+    for with_aliases in (True, False):
+        scales = {}
+        for orientation, (width, height) in PICTURE_AREAS.items():
+            if with_aliases:
+                height -= aliases.wrap(width, height)[1]
+            scales[orientation] = min(width / image.width, height / image.height)
+        best = max(scales, key=scales.__getitem__)
+        if scales[best] * TEXT_PIXELS >= MIN_TEXT_POINTS:
+            break
+    return best, min(scales[best], MAX_TEXT_POINTS / TEXT_PIXELS)
+
+
+def _petri_net_page(
+    result: MinerResult, image: PilImage | None, scale: float, aliases: Table
+) -> list[Flowable]:
     heading = paragraph("Petri net", SECTION)
-    aliases = _alias_table(result.aliases)
     if image is None:
         message = paragraph("Petri net tidak dibentuk. Lihat bagian peringatan.")
         return [heading, message, Spacer(0, GAP), aliases]
 
-    scale = min(
-        LANDSCAPE_WIDTH / image.width,
-        (LANDSCAPE_HEIGHT - BESIDE_PICTURE) / image.height,
-        POINTS_PER_PIXEL,
-    )
     picture = BytesIO()
     image.save(picture, "PNG", compress_level=1)
     picture.seek(0)
@@ -310,7 +333,7 @@ def _petri_net_page(result: MinerResult, image: PilImage | None) -> list[Flowabl
         Spacer(0, 4),
         Image(picture, width=image.width * scale, height=image.height * scale),
         Spacer(0, GAP),
-        _Legend(any(warning.kind == "structural" for warning in result.warnings)),
+        _Legend(_legend_items(result)),
         Spacer(0, 7),
         paragraph(_size_text(result.petri_net), NOTE),
         Spacer(0, GAP),
@@ -335,7 +358,7 @@ def _size_text(net: PetriNet) -> str:
     return text
 
 
-def _alias_table(aliases: dict[str, str]) -> Flowable:
+def _alias_table(aliases: dict[str, str]) -> Table:
     """Pasangan alias dan nama dibagi ke samping supaya hemat tempat."""
     items = list(aliases.items())
     across = min(3, len(items))
@@ -347,7 +370,28 @@ def _alias_table(aliases: dict[str, str]) -> Flowable:
     block = TableBlock(
         caption="Alias aktivitas", columns=["Alias", "Aktivitas"] * across, rows=rows
     )
-    return data_table(block, LANDSCAPE_WIDTH)
+    # Lebar halaman tegak, supaya muat di kedua orientasi.
+    return data_table(block, PORTRAIT_WIDTH)
+
+
+def _legend_items(result: MinerResult) -> list[str]:
+    """Hanya bentuk yang benar-benar ada di petri net ini."""
+    net = result.petri_net
+    place_types = {place.type for place in net.places}
+    silent = {transition.silent for transition in net.transitions}
+    structural = any(
+        warning.kind == "structural" and any(warning.related.model_dump().values())
+        for warning in result.warnings
+    )
+    present = {
+        "Place": "normal" in place_types,
+        "Transition": False in silent,
+        "Silent transition (τ)": True in silent,
+        "Token awal": "source" in place_types,
+        "Place akhir": "sink" in place_types,
+        "Masalah struktural": structural,
+    }
+    return [name for name, exists in present.items() if exists]
 
 
 class _Legend(Flowable):
@@ -356,13 +400,9 @@ class _Legend(Flowable):
     SIZE = 10
     FONT_SIZE = 8.5
 
-    def __init__(self, structural: bool):
+    def __init__(self, items: list[str]):
         super().__init__()
-        self._items = [
-            "Place", "Transition", "Silent transition (τ)", "Token awal", "Place akhir",
-        ]
-        if structural:
-            self._items.append("Masalah struktural")
+        self._items = items
 
     def wrap(self, available_width, available_height):
         return available_width, self.SIZE + 2
@@ -408,9 +448,9 @@ class _Legend(Flowable):
 # Langkah perhitungan
 # --------------------------------------------------------------------------
 
-def _steps(steps: list[Step]) -> list[Flowable]:
+def _steps(steps: list[Step], orientation: str) -> list[Flowable]:
+    """`orientation` adalah orientasi halaman petri net, tempat langkah menyambung."""
     story: list[Flowable] = []
-    orientation = None
     for number, step in enumerate(steps, start=1):
         # Satu langkah tidak dipecah ke dua orientasi, supaya penjelasan tetap
         # berada di dekat tabelnya.
@@ -418,6 +458,8 @@ def _steps(steps: list[Step]) -> list[Flowable]:
         if wanted != orientation:
             story += [NextPageTemplate(wanted), PageBreak()]
             orientation = wanted
+        elif number == 1:
+            story += [Spacer(0, 16), CondPageBreak(90 * mm)]
         if number == 1:
             story += [paragraph("Langkah perhitungan", SECTION), Spacer(0, 4)]
         width = LANDSCAPE_WIDTH if wanted == "landscape" else PORTRAIT_WIDTH

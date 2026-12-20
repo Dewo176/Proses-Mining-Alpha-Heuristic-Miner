@@ -86,6 +86,7 @@ def check_report(client, dataset_id, method, response):
     for number, page in enumerate(reader.pages, start=1):
         footer = squash(page.extract_text())
         assert squash(f"Halaman {number} dari {len(reader.pages)}") in footer
+        assert len(footer) > 60, f"halaman {number} kosong"
     return reader, text
 
 
@@ -97,8 +98,45 @@ def test_report_for_l1(client, export, dataset_id, method):
     assert "LaporanProcessMining" in text and "L1.csv" in text
     assert ("Parameteryangdipakai" in text) == (method == "heuristic")
     (picture_page,) = [page for page in reader.pages if page.images]
-    assert picture_page.mediabox.width > picture_page.mediabox.height
     assert "Tokenawal" in squash(picture_page.extract_text())
+
+
+def picture_page(reader: PdfReader):
+    return next(page for page in reader.pages if page.images)
+
+
+@pytest.mark.parametrize("size, landscape", [((3000, 600), True), ((600, 3000), False)])
+def test_page_orientation_follows_the_picture(client, export, dataset_id, size, landscape):
+    response = export(dataset_id, image=png(size))
+    reader, _ = check_report(client, dataset_id, "heuristic", response)
+    box = picture_page(reader).mediabox
+    assert (box.width > box.height) == landscape
+
+
+def test_alias_table_makes_room_for_small_text(export, dataset_id):
+    def aliases_beside_picture(size) -> bool:
+        reader, _ = read_pdf(export(dataset_id, image=png(size)))
+        return "AliasAktivitas" in squash(picture_page(reader).extract_text())
+
+    assert aliases_beside_picture((600, 3000))
+    # 655 pt untuk 5.800 piksel: teks 72 piksel menjadi 8,1 pt bila tanpa tabel.
+    assert not aliases_beside_picture((600, 5800))
+
+
+def test_legend_lists_only_what_exists(upload, export, dataset_id):
+    def legend(uploaded_id, method, **parameters) -> str:
+        reader, _ = read_pdf(export(uploaded_id, method, parameters))
+        text = squash(picture_page(reader).extract_text())
+        return text[text.index("Petrinet"):text.index("Angkadidalamkotak")]
+
+    alpha = legend(dataset_id, "alpha")
+    assert "TransitionTokenawalPlaceakhir" in alpha
+    assert "Silent" not in alpha and "Masalah" not in alpha
+    choice = upload(to_csv(*["abd", "acd"] * 5)).json()["dataset_id"]
+    assert "Silenttransition(τ)Tokenawal" in legend(choice, "heuristic")
+    # Alpha Miner tidak bisa memodelkan self-loop, jadi b tidak punya place.
+    self_loop = upload(to_csv(*["abbc"] * 5)).json()["dataset_id"]
+    assert "Masalahstruktural" in legend(self_loop, "alpha")
 
 
 @needs_real_dataset

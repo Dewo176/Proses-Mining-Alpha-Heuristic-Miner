@@ -1,152 +1,18 @@
-import cytoscape, { type Core, type EdgeSingular, type StylesheetJson } from 'cytoscape'
-import dagre from 'cytoscape-dagre'
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import cytoscape, { type Core } from 'cytoscape'
+import { useEffect, useRef, useState } from 'react'
 import type { Highlight, MinerWarning, PetriNet } from '../api/types'
 import { downloadBlob } from '../lib/download'
 import { formatInteger } from '../lib/format'
 import { PetriNetLegend } from './PetriNetLegend'
-import { TOKEN_IMAGE, toElements } from './petriNetElements'
-import { collidingLabels, exportScale, layoutSpacing, type Box } from './petriNetLayout'
+import { toElements } from './petriNetElements'
+import { layoutSpacing } from './petriNetLayout'
+import { hideCollidingLabels, STYLE, structuralIds } from './petriNetStyle'
 
-cytoscape.use(dagre)
-
-const INK = '#0f172a'
-const ACCENT = '#1d4ed8'
-const ACCENT_SOFT = '#dbeafe'
-const PROBLEM = '#ea580c'
 const MAX_FIT_ZOOM = 1.25
 /** Ruang untuk tombol di atas dan legenda di bawah. */
 const FIT_MARGIN = { x: 28, top: 52, bottom: 40 }
-const EDGE_LABEL = { fontSize: 20, height: 26, offsetY: -22 }
-
-const STYLE = [
-  {
-    selector: 'node',
-    style: {
-      'font-family': 'Segoe UI, sans-serif',
-      color: INK,
-      'border-color': INK,
-      'border-width': 2,
-      'background-color': '#ffffff',
-    },
-  },
-  {
-    selector: '.place',
-    style: {
-      shape: 'ellipse',
-      width: 48,
-      height: 48,
-      'font-size': 19,
-      'text-valign': 'bottom',
-      'text-margin-y': 6,
-      'text-outline-color': '#ffffff',
-      'text-outline-width': 3,
-    },
-  },
-  {
-    // Label place lain hanya tampil bila disorot, ditunjuk mouse, atau diekspor.
-    selector: '.source, .sink, .place.highlighted, .place.hovered, .place.exported',
-    style: { label: 'data(label)' },
-  },
-  {
-    selector: '.source',
-    style: { 'background-image': TOKEN_IMAGE, 'background-fit': 'contain' },
-  },
-  {
-    selector: '.sink',
-    // Label di kanan, karena arc bisa datang dari atas dan bawah.
-    style: {
-      'border-width': 7,
-      'text-halign': 'right',
-      'text-valign': 'center',
-      'text-margin-x': 6,
-      'text-margin-y': 0,
-    },
-  },
-  {
-    selector: '.transition',
-    style: {
-      shape: 'rectangle',
-      width: 168,
-      height: 172,
-      label: 'data(label)',
-      'font-size': 24,
-      'font-weight': 600,
-      'text-wrap': 'wrap',
-      'text-max-width': '158px',
-      'text-valign': 'center',
-      'text-margin-y': -14,
-      'background-image': 'data(frequencyImage)',
-      'background-fit': 'none',
-      'background-width': '168px',
-      'background-height': '30px',
-      'background-position-y': '100%',
-    },
-  },
-  {
-    selector: '.silent',
-    style: { shape: 'rectangle', width: 12, height: 56, 'background-color': INK },
-  },
-  {
-    selector: 'edge',
-    style: {
-      width: 'data(width)',
-      'line-color': '#334155',
-      'target-arrow-color': '#334155',
-      'target-arrow-shape': 'triangle',
-      'arrow-scale': 1,
-      'curve-style': 'bezier',
-      label: 'data(label)',
-      color: INK,
-      'font-family': 'Segoe UI, sans-serif',
-      'font-size': EDGE_LABEL.fontSize,
-      'font-weight': 600,
-      // Garis tepi putih, bukan latar, supaya label tidak memotong panah.
-      'text-outline-color': '#ffffff',
-      'text-outline-width': 3,
-      'text-margin-y': EDGE_LABEL.offsetY,
-    },
-  },
-  { selector: '.label-hidden', style: { 'text-opacity': 0 } },
-  { selector: '.hovered', style: { 'text-opacity': 1, 'z-index': 10 } },
-  { selector: '.dimmed', style: { opacity: 0.22 } },
-  {
-    selector: 'node.highlighted',
-    style: { 'border-color': ACCENT, 'border-width': 5, 'background-color': ACCENT_SOFT },
-  },
-  { selector: '.silent.highlighted', style: { 'background-color': ACCENT } },
-  {
-    selector: 'edge.highlighted',
-    style: { 'line-color': ACCENT, 'target-arrow-color': ACCENT },
-  },
-  {
-    selector: 'node.problem',
-    style: {
-      'border-color': PROBLEM,
-      'border-width': 5,
-      'border-style': 'dashed',
-      'border-dash-pattern': [14, 8],
-    },
-  },
-  {
-    selector: 'edge.problem',
-    style: {
-      'line-color': PROBLEM,
-      'target-arrow-color': PROBLEM,
-      'line-style': 'dashed',
-      'line-dash-pattern': [10, 6],
-    },
-  },
-  { selector: 'node:selected', style: { 'border-color': ACCENT, 'border-width': 6 } },
-] as unknown as StylesheetJson
-
-export interface PetriNetHandle {
-  /** PNG base64 seluruh petri net tanpa sorotan, atau null bila kosong. */
-  capture: () => string | null
-}
 
 interface Props {
-  ref?: Ref<PetriNetHandle>
   net: PetriNet
   /** Elemen yang ditonjolkan; sisanya diredupkan. Kosong berarti tampil normal. */
   highlight?: Highlight
@@ -156,7 +22,7 @@ interface Props {
   exportName: string
 }
 
-export function PetriNetView({ ref, net, highlight, warnings, exportName }: Props) {
+export function PetriNetView({ net, highlight, warnings, exportName }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const cyRef = useRef<Core | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -222,16 +88,13 @@ export function PetriNetView({ ref, net, highlight, warnings, exportName }: Prop
   }, [net, highlight])
 
   useEffect(() => {
-    const structural = warnings.filter((warning) => warning.kind === 'structural')
-    const ids = new Set(structural.flatMap((warning) => idsOf(warning.related)))
+    const ids = structuralIds(warnings)
     cyRef.current?.batch(() => {
       cyRef.current!.elements().forEach((element) => {
         element.toggleClass('problem', ids.has(element.id()))
       })
     })
   }, [net, warnings])
-
-  useImperativeHandle(ref, () => ({ capture: () => captureForPdf(cyRef.current) }), [])
 
   function zoomBy(factor: number) {
     const cy = cyRef.current
@@ -284,7 +147,7 @@ export function PetriNetView({ ref, net, highlight, warnings, exportName }: Prop
           Unduh PNG
         </button>
       </div>
-      <PetriNetLegend />
+      <PetriNetLegend net={net} warnings={warnings} />
       <TransitionDetail net={net} transitionId={selectedId} onClose={() => setSelectedId(null)} />
     </div>
   )
@@ -307,58 +170,6 @@ function fit(cy: Core) {
       y: FIT_MARGIN.top + height / 2 - (zoom * (box.y1 + box.y2)) / 2,
     },
   })
-}
-
-/**
- * Sorotan dilepas hanya selama gambar dibuat. Semuanya berjalan dalam satu
- * giliran JavaScript, jadi layar tidak berkedip. `full` menggambar seluruh graf
- * tanpa bergantung pada zoom, jadi posisi yang sedang dilihat tidak diubah.
- */
-function captureForPdf(cy: Core | null): string | null {
-  if (!cy || cy.elements().empty()) return null
-  const marks = ['highlighted', 'dimmed', 'hovered'].map(
-    (name) => [name, cy.$(`.${name}`)] as const,
-  )
-  const selected = cy.$(':selected')
-  cy.batch(() => {
-    marks.forEach(([name, elements]) => elements.removeClass(name))
-    selected.unselect()
-    // Di PDF tidak ada mouse untuk memunculkan nama place.
-    cy.$('.place').addClass('exported')
-  })
-  try {
-    const { w, h } = cy.elements().boundingBox()
-    return cy.png({ full: true, scale: exportScale(w, h), bg: 'white', output: 'base64' })
-  } finally {
-    cy.batch(() => {
-      cy.$('.place').removeClass('exported')
-      selected.select()
-      marks.forEach(([name, elements]) => elements.addClass(name))
-    })
-  }
-}
-
-function hideCollidingLabels(cy: Core) {
-  const labelled = cy
-    .edges('[label != ""]')
-    .sort((a, b) => b.data('width') - a.data('width'))
-    .toArray() as EdgeSingular[]
-  const nodes = cy.nodes().map((node) => node.boundingBox({ includeLabels: false }))
-  const hidden = collidingLabels(labelled.map(labelBox), nodes)
-  labelled.forEach((edge, index) => edge.toggleClass('label-hidden', hidden.has(index)))
-}
-
-/** Perkiraan kotak teks label di tengah arc. */
-function labelBox(edge: EdgeSingular): Box {
-  const { x, y } = edge.midpoint()
-  const halfWidth = (edge.data('label').length * EDGE_LABEL.fontSize * 0.55) / 2
-  const centerY = y + EDGE_LABEL.offsetY
-  return {
-    x1: x - halfWidth,
-    x2: x + halfWidth,
-    y1: centerY - EDGE_LABEL.height / 2,
-    y2: centerY + EDGE_LABEL.height / 2,
-  }
 }
 
 interface DetailProps {

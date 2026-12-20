@@ -3,7 +3,8 @@ import { useRef, useState } from 'react'
 import { ApiError, exportPdf, mineAlpha, mineHeuristic } from '../../api/client'
 import type { Dataset, HeuristicSettings, MinerResult } from '../../api/types'
 import { ErrorPanel } from '../../components/ErrorPanel'
-import { PetriNetView, type PetriNetHandle } from '../../components/PetriNetView'
+import { renderForPdf } from '../../components/petriNetExport'
+import { PetriNetView } from '../../components/PetriNetView'
 import { StepViewer } from '../../components/StepViewer'
 import { SummaryChips } from '../../components/SummaryChips'
 import { WarningPanel } from '../../components/WarningPanel'
@@ -33,7 +34,6 @@ export function Workspace({ dataset, onChangeDataset }: Props) {
   const [showAll, setShowAll] = useState(false)
   const [selectedWarning, setSelectedWarning] = useState<string | null>(null)
   const netRef = useRef<HTMLDivElement>(null)
-  const viewRef = useRef<PetriNetHandle>(null)
 
   const id = dataset.dataset_id
   const settings = useDebouncedValue(overrides, 300)
@@ -52,12 +52,12 @@ export function Workspace({ dataset, onChangeDataset }: Props) {
   const query = method === 'alpha' ? alpha : heuristic
   const result: MinerResult | undefined = query.data
   const report = useMutation({
-    mutationFn: async () =>
+    mutationFn: async ({ petri_net, warnings }: MinerResult) =>
       exportPdf(
         id,
         method,
         method === 'heuristic' ? settings : {},
-        viewRef.current?.capture() ?? null,
+        renderForPdf(petri_net, warnings),
       ),
     onSuccess: ({ blob, filename }) => downloadBlob(blob, filename),
   })
@@ -97,7 +97,7 @@ export function Workspace({ dataset, onChangeDataset }: Props) {
               <button
                 className="btn-primary"
                 disabled={!result || !isSettled || report.isPending}
-                onClick={() => report.mutate()}
+                onClick={() => result && report.mutate(result)}
               >
                 {report.isPending ? 'Membuat PDF...' : 'Ekspor PDF'}
               </button>
@@ -200,7 +200,6 @@ export function Workspace({ dataset, onChangeDataset }: Props) {
                   className={`z-10 h-[55vh] min-h-80 bg-canvas ${showAll ? '' : 'tall:sticky tall:top-0'}`}
                 >
                   <PetriNetView
-                    ref={viewRef}
                     net={result.petri_net}
                     highlight={warning?.related ?? stepHighlight}
                     warnings={result.warnings}

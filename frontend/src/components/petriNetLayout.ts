@@ -48,3 +48,17 @@ export function exportScale(width: number, height: number): number {
     MAX_EXPORT_SIDE / Math.max(width, height),
   )
 }
+
+/**
+ * Ruang gambar di halaman A4 tegak dan mendatar, dalam pt. Sama dengan
+ * MARGIN dan AROUND_PICTURE di backend/app/export.
+ */
+const PDF_AREAS = [
+  [178, 231],
+  [265, 144],
+].map(([width, height]) => [(width / 25.4) * 72, (height / 25.4) * 72])
+
+/** Pengecilan gambar (pt per piksel) di orientasi halaman yang paling menguntungkan. */
+export function pdfScale(width: number, height: number): number {
+  return Math.max(...PDF_AREAS.map(([w, h]) => Math.min(w / width, h / height)))
+}
