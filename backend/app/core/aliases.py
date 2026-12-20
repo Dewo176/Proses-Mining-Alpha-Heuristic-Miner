@@ -21,6 +21,10 @@ def alias_key(alias: str) -> tuple[int, str]:
     return len(alias), alias
 
 
+def ordered(aliases: Iterable[str]) -> list[str]:
+    return sorted(aliases, key=alias_key)
+
+
 def _alias(index: int) -> str:
     letters = ""
     index += 1

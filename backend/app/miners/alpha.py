@@ -4,23 +4,27 @@ Bagian pertama file ini berisi algoritmanya, bagian kedua mengubah setiap hasil
 antara menjadi `Step` yang bisa dibaca pengguna.
 """
 
-from collections import Counter, deque
+from collections import deque
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from itertools import combinations, product
 from time import perf_counter
 
-from app.core.aliases import alias_key, build_aliases
+from app.core.aliases import alias_key, ordered
 from app.core.eventlog import Trace
-from app.core.petri_net import Arc, PetriNet, Place, Transition
+from app.core.log_facts import LogFacts, encode_log
+from app.core.petri_net import PetriNet, Place, Transition, make_arc, transition_id
 from app.core.steps import (
     Highlight,
+    MAX_DISPLAY_ITEMS,
     MinerResult,
-    SetItem,
-    SetsBlock,
     Step,
     TableBlock,
     TextBlock,
+    limited,
+    percent,
+    sets,
+    table,
 )
 
 # Batas pengaman: jumlah pasangan X_L bisa tumbuh eksponensial.
@@ -28,7 +32,6 @@ MAX_ACTIVITIES = 30
 MAX_PAIRS = 5_000
 
 MAX_REJECTED_EXAMPLES = 50
-MAX_DISPLAY_ITEMS = 100  # batas baris/anggota yang ditampilkan per blok
 
 # Pasangan || ditandai kemungkinan noise bila salah satu syarat ini terpenuhi.
 NOISE_RATIO = 0.05  # arah jarang dibanding arah sebaliknya
@@ -53,41 +56,11 @@ Footprint = dict[tuple[str, str], str]
 # --------------------------------------------------------------------------
 
 @dataclass(frozen=True)
-class LogFacts:
-    """Semua yang perlu diketahui Alpha Miner dari event log (dalam alias)."""
-
-    traces: list[tuple[Trace, int]]
-    activities: list[str]  # T_L
-    frequency: Counter[str]  # jumlah event per aktivitas
-    starts: Counter[str]  # T_I beserta jumlah case
-    ends: Counter[str]  # T_O beserta jumlah case
-    follows: Counter[tuple[str, str]]  # a > b beserta frekuensinya
-    short_loops: Counter[tuple[str, str]]  # pola a,b,a
-
-
-@dataclass(frozen=True)
 class PairSearch:
     pairs: list[Pair]  # X_L
     maximal: list[Pair]  # Y_L
     rejected: dict[Pair, str]  # contoh kandidat gagal -> alasannya
     limit_exceeded: bool
-
-
-def collect_facts(traces: list[tuple[Trace, int]]) -> LogFacts:
-    frequency, starts, ends = Counter(), Counter(), Counter()
-    follows, short_loops = Counter(), Counter()
-    for trace, count in traces:
-        starts[trace[0]] += count
-        ends[trace[-1]] += count
-        for activity in trace:
-            frequency[activity] += count
-        for a, b in zip(trace, trace[1:]):
-            follows[a, b] += count
-        for a, b, c in zip(trace, trace[1:], trace[2:]):
-            if a == c and a != b:
-                short_loops[a, b] += count
-    activities = sorted(frequency, key=alias_key)
-    return LogFacts(traces, activities, frequency, starts, ends, follows, short_loops)
 
 
 def build_footprint(
@@ -173,7 +146,7 @@ def _merge_problem(
     """Alasan x tidak boleh bergabung, atau None bila boleh."""
     if footprint[x, x] != UNRELATED:
         return _self_loop_reason(x)
-    for member in _ordered(same_side):
+    for member in ordered(same_side):
         relation = footprint[member, x]
         if relation != UNRELATED:
             return (
@@ -197,39 +170,35 @@ def build_petri_net(
     facts: LogFacts, maximal: list[Pair], names: dict[str, str]
 ) -> PetriNet:
     places = [Place(id="i_L", label="i_L", type="source")]
-    arcs = [("i_L", _transition_id(t)) for t in _ordered(facts.starts)]
+    arcs = [("i_L", transition_id(t)) for t in ordered(facts.starts)]
     for number, (left, right) in enumerate(maximal, start=1):
         place_id = f"p{number}"
         label = f"p_{format_pair((left, right))}"
         places.append(Place(id=place_id, label=label, type="normal"))
-        arcs += [(_transition_id(a), place_id) for a in _ordered(left)]
-        arcs += [(place_id, _transition_id(b)) for b in _ordered(right)]
+        arcs += [(transition_id(a), place_id) for a in ordered(left)]
+        arcs += [(place_id, transition_id(b)) for b in ordered(right)]
     places.append(Place(id="o_L", label="o_L", type="sink"))
-    arcs += [(_transition_id(t), "o_L") for t in _ordered(facts.ends)]
+    arcs += [(transition_id(t), "o_L") for t in ordered(facts.ends)]
 
     return PetriNet(
         places=places,
         transitions=[
             Transition(
-                id=_transition_id(alias),
+                id=transition_id(alias),
                 alias=alias,
                 label=names[alias],
                 frequency=facts.frequency[alias],
             )
             for alias in facts.activities
         ],
-        arcs=[Arc(id=f"{s}->{t}", source=s, target=t) for s, t in arcs],
+        arcs=[make_arc(source, target) for source, target in arcs],
     )
 
 
 def mine_alpha(variants: list[tuple[Trace, int]]) -> MinerResult:
     """Jalankan Alpha Miner pada varian (terurut dari yang paling sering)."""
     started = perf_counter()
-    alias_of = build_aliases(variants)
-    names = {alias: name for name, alias in alias_of.items()}
-    facts = collect_facts(
-        [(tuple(alias_of[name] for name in trace), count) for trace, count in variants]
-    )
+    facts, names = encode_log(variants)
 
     steps = [_event_log_step(facts), _activity_sets_step(facts, names)]
     steps.append(_directly_follows_step(facts))
@@ -266,7 +235,7 @@ def mine_alpha(variants: list[tuple[Trace, int]]) -> MinerResult:
         petri_net = build_petri_net(facts, search.maximal, names)
         # Baru bisa disorot setelah petri net-nya benar-benar ada.
         steps[1].highlight.transitions = [
-            _transition_id(t) for t in _ordered({*facts.starts, *facts.ends})
+            transition_id(t) for t in ordered({*facts.starts, *facts.ends})
         ]
         diagnostics, warnings = _diagnostics_step(facts, footprint, petri_net)
         steps += [
@@ -300,53 +269,18 @@ def mine_alpha(variants: list[tuple[Trace, int]]) -> MinerResult:
 # Format tampilan
 # --------------------------------------------------------------------------
 
-def _ordered(aliases: Iterable[str]) -> list[str]:
-    return sorted(aliases, key=alias_key)
-
-
 def _pair_key(pair: Pair) -> tuple:
     left, right = pair
     return (
         len(left) + len(right),
-        [alias_key(a) for a in _ordered(left)],
-        [alias_key(b) for b in _ordered(right)],
+        [alias_key(a) for a in ordered(left)],
+        [alias_key(b) for b in ordered(right)],
     )
 
 
 def format_pair(pair: Pair) -> str:
-    left, right = (",".join(_ordered(side)) for side in pair)
+    left, right = (",".join(ordered(side)) for side in pair)
     return f"({{{left}}},{{{right}}})"
-
-
-def _transition_id(alias: str) -> str:
-    return f"t_{alias}"
-
-
-def _percent(part: int, total: int) -> str:
-    percentage = 100 * part / total
-    if 0 < percentage < 0.01:
-        return "<0,01%"  # "0,00%" akan terbaca seolah tidak pernah terjadi
-    return f"{percentage:.2f}%".replace(".", ",")
-
-
-def _limited(items: Iterable[str]) -> list[str]:
-    items = list(items)
-    hidden = len(items) - MAX_DISPLAY_ITEMS
-    if hidden <= 0:
-        return items
-    return [*items[:MAX_DISPLAY_ITEMS], f"... dan {hidden} lainnya"]
-
-
-def _table(caption: str, columns: list[str], rows: list[list]) -> TableBlock:
-    if len(rows) > MAX_DISPLAY_ITEMS:
-        caption += f" (ditampilkan {MAX_DISPLAY_ITEMS} dari {len(rows)} baris)"
-    return TableBlock(caption=caption, columns=columns, rows=rows[:MAX_DISPLAY_ITEMS])
-
-
-def _sets(**items: Iterable[str]) -> SetsBlock:
-    return SetsBlock(
-        items=[SetItem(label=k, value=_limited(v)) for k, v in items.items()]
-    )
 
 
 # --------------------------------------------------------------------------
@@ -358,7 +292,7 @@ def _event_log_step(facts: LogFacts) -> Step:
     labels = [f"<{','.join(trace)}>" for trace, _ in facts.traces]
     counts = [count for _, count in facts.traces]
     multiset = ", ".join(
-        _limited(f"{label}^{count}" for label, count in zip(labels, counts))
+        limited(f"{label}^{count}" for label, count in zip(labels, counts))
     )
     return Step(
         id="event_log",
@@ -372,11 +306,11 @@ def _event_log_step(facts: LogFacts) -> Step:
         formula="L = [σ₁^n₁, σ₂^n₂, ...]",
         blocks=[
             TextBlock(content=f"L = [{multiset}]"),
-            _table(
+            table(
                 "Varian dari yang paling sering",
                 ["No", "Trace", "Jumlah case", "Persentase"],
                 [
-                    [number, label, count, _percent(count, total)]
+                    [number, label, count, percent(count, total)]
                     for number, (label, count) in enumerate(zip(labels, counts), 1)
                 ],
             ),
@@ -401,12 +335,12 @@ def _activity_sets_step(facts: LogFacts, names: dict[str, str]) -> Step:
             "T_O = {t | ∃σ∈L: t = last(σ)}"
         ),
         blocks=[
-            _sets(
+            sets(
                 T_L=facts.activities,
-                T_I=_ordered(facts.starts),
-                T_O=_ordered(facts.ends),
+                T_I=ordered(facts.starts),
+                T_O=ordered(facts.ends),
             ),
-            _table(
+            table(
                 "Alias dan peran setiap aktivitas",
                 [
                     "Alias",
@@ -441,7 +375,7 @@ def _directly_follows_step(facts: LogFacts) -> Step:
         ),
         formula="a > b  ⇔  ∃σ = <t₁,...,tₙ> ∈ L, ∃i: tᵢ = a dan tᵢ₊₁ = b",
         blocks=[
-            _table(
+            table(
                 "Pasangan directly-follows",
                 ["Relasi", "Frekuensi"],
                 [[f"{a} > {b}", count] for (a, b), count in ranked],
@@ -494,10 +428,10 @@ def _footprint_step(facts: LogFacts, footprint: Footprint) -> Step:
 
 
 def _x_l_step(search: PairSearch) -> Step:
-    blocks = [_sets(X_L=map(format_pair, search.pairs))]
+    blocks = [sets(X_L=map(format_pair, search.pairs))]
     if search.rejected:
         blocks.append(
-            _table(
+            table(
                 f"Contoh kandidat yang ditolak (maksimal {MAX_REJECTED_EXAMPLES})",
                 ["Kandidat", "Alasan ditolak"],
                 [[format_pair(pair), why] for pair, why in search.rejected.items()],
@@ -525,10 +459,10 @@ def _x_l_step(search: PairSearch) -> Step:
 def _y_l_step(search: PairSearch) -> Step:
     maximal = set(search.maximal)
     discarded = [pair for pair in search.pairs if pair not in maximal]
-    blocks = [_sets(Y_L=map(format_pair, search.maximal))]
+    blocks = [sets(Y_L=map(format_pair, search.maximal))]
     if discarded:
         blocks.append(
-            _table(
+            table(
                 "Pasangan X_L yang dibuang",
                 ["Dibuang", "Sudah tercakup oleh"],
                 [
@@ -597,7 +531,7 @@ def _places_step(net: PetriNet) -> Step:
         ),
         formula="P_L = {p_(A,B) | (A,B)∈Y_L} ∪ {i_L, o_L}",
         blocks=[
-            _table(
+            table(
                 "Daftar place",
                 ["Id", "Place", "Diisi oleh", "Dipakai oleh"],
                 [
@@ -632,7 +566,7 @@ def _arcs_step(net: PetriNet) -> Step:
             "∪ {(i_L,t) | t∈T_I} ∪ {(t,o_L) | t∈T_O}"
         ),
         blocks=[
-            _sets(F_L=(f"({labels[a.source]}, {labels[a.target]})" for a in net.arcs))
+            sets(F_L=(f"({labels[a.source]}, {labels[a.target]})" for a in net.arcs))
         ],
         highlight=Highlight(arcs=[a.id for a in net.arcs]),
     )
@@ -656,7 +590,7 @@ def _petri_net_step(net: PetriNet) -> Step:
                     f"{len(net.transitions)} transition, dan {len(net.arcs)} arc."
                 )
             ),
-            _table(
+            table(
                 "Daftar transition",
                 ["Alias", "Aktivitas", "Jumlah event"],
                 [[t.alias, t.label, t.frequency] for t in net.transitions],
@@ -691,7 +625,7 @@ def _diagnostics_step(
     if no_input or no_output:
         highlighted |= {t.id for t in [*no_input, *no_output]}
         blocks.append(
-            _table(
+            table(
                 "Transition yang tidak terhubung lengkap",
                 ["Alias", "Aktivitas", "Masalah"],
                 [[t.alias, t.label, "tanpa place input"] for t in no_input]
@@ -701,7 +635,7 @@ def _diagnostics_step(
 
     self_loops = [a for a in facts.activities if facts.follows[a, a]]
     if self_loops:
-        highlighted |= {_transition_id(a) for a in self_loops}
+        highlighted |= {transition_id(a) for a in self_loops}
         listing = ", ".join(self_loops)
         warnings.append(
             f"Self-loop terdeteksi pada {listing}: aktivitas ini pernah terjadi dua "
@@ -709,7 +643,7 @@ def _diagnostics_step(
             "sehingga aktivitas ini tidak terhubung ke place mana pun di Y_L."
         )
         blocks.append(
-            _table(
+            table(
                 "Self-loop (a > a)",
                 ["Aktivitas", "Frekuensi"],
                 [[a, facts.follows[a, a]] for a in self_loops],
@@ -721,15 +655,15 @@ def _diagnostics_step(
             facts.short_loops.items(),
             key=lambda item: (-item[1], alias_key(item[0][0]), alias_key(item[0][1])),
         )
-        listing = ", ".join(_limited(f"<{a},{b},{a}>" for (a, b), _ in loops))
-        highlighted |= {_transition_id(x) for pair, _ in loops for x in pair}
+        listing = ", ".join(limited(f"<{a},{b},{a}>" for (a, b), _ in loops))
+        highlighted |= {transition_id(x) for pair, _ in loops for x in pair}
         warnings.append(
             f"Loop panjang 2 terdeteksi: {listing}. Alpha Miner keliru menganggap "
             "kedua aktivitas itu paralel (||), padahal sebenarnya berulang "
             "bergantian."
         )
         blocks.append(
-            _table(
+            table(
                 "Loop panjang 2 (pola a,b,a)",
                 ["Pola", "Frekuensi"],
                 [[f"<{a},{b},{a}>", count] for (a, b), count in loops],
@@ -742,7 +676,7 @@ def _diagnostics_step(
         for reason in (LOPSIDED, BOTH_RARE):
             pairs = [f"{p.a} {PARALLEL} {p.b}" for p in noisy if reason in p.reasons]
             if pairs:
-                groups.append(f"{', '.join(_limited(pairs))} ({reason})")
+                groups.append(f"{', '.join(limited(pairs))} ({reason})")
         warnings.append(
             f"Kemungkinan noise: {'; '.join(groups)}. Pasangan ini dianggap paralel "
             "karena Alpha Miner tidak melihat frekuensi: segelintir case dengan "
@@ -750,7 +684,7 @@ def _diagnostics_step(
             "dari model. Bandingkan dengan Heuristic Miner yang bisa menyaringnya."
         )
         blocks.append(
-            _table(
+            table(
                 "Pasangan || yang kemungkinan noise",
                 ["Pasangan", "Arah dominan", "Arah jarang", "Rasio", "Alasan"],
                 [
@@ -758,7 +692,7 @@ def _diagnostics_step(
                         f"{p.a} {PARALLEL} {p.b}",
                         f"{p.a} > {p.b}: {p.common}",
                         f"{p.b} > {p.a}: {p.rare}",
-                        _percent(p.rare, p.common),
+                        percent(p.rare, p.common),
                         "; ".join(p.reasons),
                     ]
                     for p in noisy
@@ -796,7 +730,6 @@ class NoisyPair:
 
 def _noisy_parallel_pairs(facts: LogFacts, footprint: Footprint) -> list[NoisyPair]:
     """Pasangan || yang timpang, atau yang kedua arahnya sama-sama jarang."""
-    num_cases = sum(facts.starts.values())
     result = []
     # combinations() melewati a || a, yang sudah dilaporkan sebagai self-loop.
     for a, b in combinations(facts.activities, 2):
@@ -808,7 +741,7 @@ def _noisy_parallel_pairs(facts: LogFacts, footprint: Footprint) -> list[NoisyPa
         reasons = []
         if rare < NOISE_RATIO * common:
             reasons.append(LOPSIDED)
-        if common + rare < RARE_PAIR_RATIO * num_cases:
+        if common + rare < RARE_PAIR_RATIO * facts.num_cases:
             reasons.append(BOTH_RARE)
         if reasons:
             result.append(NoisyPair(a, b, common, rare, reasons))

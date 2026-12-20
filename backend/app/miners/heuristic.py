@@ -1,0 +1,1207 @@
+"""Heuristic Miner (Weijters dkk., 2006), ditulis sendiri langkah demi langkah.
+
+Bagian pertama file ini berisi algoritmanya, bagian kedua mengubah setiap hasil
+antara menjadi `Step` yang bisa dibaca pengguna.
+"""
+
+import math
+from collections import Counter
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from itertools import combinations
+from time import perf_counter
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.core.aliases import alias_key, ordered
+from app.core.eventlog import Trace
+from app.core.log_facts import LogFacts, encode_log
+from app.core.petri_net import PetriNet, Place, Transition, make_arc, transition_id
+from app.core.steps import (
+    Highlight,
+    MinerResult,
+    Step,
+    TextBlock,
+    decimal,
+    limited,
+    percent,
+    sets,
+    table,
+)
+
+# Batas pengaman: matriks dan analisis split/join tumbuh kuadratik ke atas.
+MAX_ACTIVITIES = 100
+
+# Arc yang diterima tetapi lebih jarang dari ini dilaporkan sebagai calon noise.
+RARE_ARC_RATIO = 0.01
+
+Link = tuple[str, str]  # arc a → b pada dependency graph
+
+
+class HeuristicParameters(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+
+    dependency_threshold: float = Field(0.9, ge=0, le=1)
+    # Persen dari jumlah case. None bila ditimpa oleh min_frequency.
+    min_frequency_pct: float | None = Field(2.0, ge=0, le=100)
+    min_frequency: int | None = Field(None, ge=0)
+    relative_to_best: float = Field(0.05, ge=0, le=1)
+    loop1_threshold: float = Field(0.9, ge=0, le=1)
+    loop2_threshold: float = Field(0.9, ge=0, le=1)
+    and_threshold: float = Field(0.1, ge=0, le=1)
+    all_tasks_connected: bool = True
+
+    def resolve(self, num_cases: int) -> "HeuristicParameters":
+        """Isi min_frequency absolut, sehingga semua nilai siap dipakai."""
+        if self.min_frequency is not None:
+            return self.model_copy(update={"min_frequency_pct": None})
+        # round() menahan galat float supaya 300,0000001 tidak naik menjadi 301.
+        absolute = math.ceil(round(self.min_frequency_pct / 100 * num_cases, 6))
+        return self.model_copy(update={"min_frequency": absolute})
+
+
+class HeuristicResult(MinerResult):
+    parameters: HeuristicParameters
+
+
+# --------------------------------------------------------------------------
+# Algoritma: dependency graph
+# --------------------------------------------------------------------------
+
+def dependency(follows: Counter[Link], a: str, b: str) -> float:
+    """a⇒b; untuk a = b memakai rumus loop panjang 1."""
+    forward, backward = follows[a, b], follows[b, a]
+    if a == b:
+        return forward / (forward + 1)
+    return (forward - backward) / (forward + backward + 1)
+
+
+def loop2_dependency(short_loops: Counter[Link], a: str, b: str) -> float:
+    total = short_loops[a, b] + short_loops[b, a]
+    return total / (total + 1)
+
+
+ACCEPTED, REJECTED, FORCED = "accepted", "rejected", "forced"
+
+
+@dataclass(frozen=True)
+class ArcDecision:
+    link: Link
+    frequency: int
+    dependency: float
+    status: str  # ACCEPTED, REJECTED, atau FORCED
+    note: str = ""  # alasan ditolak, atau jenis loop bila diterima karena loop
+
+
+@dataclass(frozen=True)
+class DependencyGraph:
+    starts: set[str]
+    ends: set[str]
+    decisions: list[ArcDecision]  # terurut dari frekuensi tertinggi
+    links: list[Link]  # arc yang diterima atau dipaksa
+    warnings: list[str]
+
+
+def build_dependency_graph(
+    facts: LogFacts, params: HeuristicParameters, names: dict[str, str]
+) -> DependencyGraph:
+    warnings: list[str] = []
+    starts = _boundary(facts.starts, params, "awal", names, warnings)
+    ends = _boundary(facts.ends, params, "akhir", names, warnings)
+
+    decisions = _apply_thresholds(facts, params)
+    if params.all_tasks_connected:
+        forced = _force_connections(facts, decisions, starts, ends)
+        for link in forced:
+            old = decisions[link]
+            decisions[link] = ArcDecision(
+                link, old.frequency, old.dependency, FORCED, old.note
+            )
+        if forced:
+            warnings.append(
+                "Arc dipaksa masuk oleh all-tasks-connected: "
+                f"{', '.join(limited(f'{a} → {b}' for a, b in forced))}. Arc ini "
+                "tidak lolos threshold dan ditambahkan hanya supaya semua aktivitas "
+                "terhubung, jadi buktinya di event log lemah."
+            )
+
+    links = [link for link, d in decisions.items() if d.status != REJECTED]
+    connected = _reachable(starts, links) & _reachable(ends, _reverse(links))
+    if params.all_tasks_connected:
+        _add_missing_boundaries(facts, links, starts, ends, names, warnings)
+        connected = _reachable(starts, links) & _reachable(ends, _reverse(links))
+    lost = [a for a in facts.activities if a not in connected]
+    if lost:
+        hint = (
+            ""
+            if params.all_tasks_connected
+            else " Aktifkan all_tasks_connected untuk menghubungkannya."
+        )
+        warnings.append(
+            f"Aktivitas terputus: {_named(lost, names)}. Aktivitas ini tidak berada "
+            "di jalur dari awal sampai akhir proses, sehingga perilakunya di petri "
+            f"net tidak bisa dipercaya.{hint}"
+        )
+
+    rare_limit = RARE_ARC_RATIO * facts.num_cases
+    rare = [
+        d for d in decisions.values()
+        if d.status == ACCEPTED and d.frequency < rare_limit
+    ]
+    if rare:
+        listing = ", ".join(
+            limited(f"{d.link[0]} → {d.link[1]} ({d.frequency} kali)" for d in rare)
+        )
+        warnings.append(
+            f"Kemungkinan noise lolos seleksi: {listing}. Frekuensinya kurang dari "
+            f"{RARE_ARC_RATIO:.0%} jumlah case, tetapi dependency-nya tetap tinggi "
+            "karena arah sebaliknya hampir tidak pernah terjadi. Naikkan "
+            "min_frequency untuk menyaringnya."
+        )
+
+    ranked = sorted(decisions.values(), key=lambda d: (-d.frequency, _link_key(d.link)))
+    return DependencyGraph(
+        starts, ends, ranked, sorted(links, key=_link_key), warnings
+    )
+
+
+def _boundary(
+    counts: Counter[str],
+    params: HeuristicParameters,
+    side: str,
+    names: dict[str, str],
+    warnings: list[str],
+) -> set[str]:
+    """Aktivitas awal/akhir yang cukup sering untuk dipercaya."""
+    chosen = {a for a, count in counts.items() if count >= params.min_frequency}
+    if chosen:
+        return chosen
+    best = min(counts, key=lambda a: (-counts[a], alias_key(a)))
+    warnings.append(
+        f"Tidak ada aktivitas {side} yang mencapai min_frequency "
+        f"({params.min_frequency}). Dipakai yang paling sering: {best} "
+        f"({names[best]}), {counts[best]} case."
+    )
+    return {best}
+
+
+def _apply_thresholds(
+    facts: LogFacts, params: HeuristicParameters
+) -> dict[Link, ArcDecision]:
+    follows, min_frequency = facts.follows, params.min_frequency
+    values = {link: dependency(follows, *link) for link in follows}
+
+    # Pembanding hanya arc yang cukup sering; kalau tidak, arc noise dengan
+    # dependency tinggi bisa menyingkirkan arc utama.
+    best_from: dict[str, float] = {}
+    best_into: dict[str, float] = {}
+    for (a, b), value in values.items():
+        if a != b and follows[a, b] >= min_frequency:
+            best_from[a] = max(value, best_from.get(a, value))
+            best_into[b] = max(value, best_into.get(b, value))
+
+    decisions: dict[Link, ArcDecision] = {}
+    for (a, b), value in values.items():
+        if value <= 0:
+            continue  # bukan kandidat
+        frequency = follows[a, b]
+        name = "loop1_threshold" if a == b else "dependency_threshold"
+        limit = getattr(params, name)
+        reasons = []
+        if value < limit:
+            reasons.append(f"di bawah {name} ({_short(limit)})")
+        if frequency < min_frequency:
+            reasons.append(f"di bawah min_frequency ({min_frequency})")
+        elif a != b:
+            gap = min(best_from[a], best_into[b])
+            # Cukup dekat dengan arc terbaik dari a ATAU arc terbaik menuju b.
+            if gap - value > params.relative_to_best:
+                reasons.append(
+                    f"di luar relative_to_best ({_short(params.relative_to_best)})"
+                )
+        status = REJECTED if reasons else ACCEPTED
+        note = "; ".join(reasons) or ("loop panjang 1" if a == b else "")
+        decisions[a, b] = ArcDecision((a, b), frequency, value, status, note)
+
+    for a, b in find_loop2_pairs(facts, params):
+        for link in ((a, b), (b, a)):
+            if link not in decisions or decisions[link].status == REJECTED:
+                decisions[link] = ArcDecision(
+                    link, follows[link], values[link], ACCEPTED, "loop panjang 2"
+                )
+    return decisions
+
+
+def find_loop2_pairs(facts: LogFacts, params: HeuristicParameters) -> list[Link]:
+    return [
+        (a, b)
+        for a, b in _loop2_candidates(facts)
+        if loop2_dependency(facts.short_loops, a, b) >= params.loop2_threshold
+        and _loop2_count(facts, a, b) >= params.min_frequency
+    ]
+
+
+def _loop2_candidates(facts: LogFacts) -> list[Link]:
+    pairs = {tuple(ordered(pair)) for pair in facts.short_loops}
+    return sorted(pairs, key=_link_key)
+
+
+def _loop2_count(facts: LogFacts, a: str, b: str) -> int:
+    return facts.short_loops[a, b] + facts.short_loops[b, a]
+
+
+def _force_connections(
+    facts: LogFacts,
+    decisions: dict[Link, ArcDecision],
+    starts: set[str],
+    ends: set[str],
+) -> list[Link]:
+    """Arc terbaik untuk aktivitas yang belum terhubung ke awal atau akhir."""
+    candidates = {link: d for link, d in decisions.items() if link[0] != link[1]}
+    accepted = [link for link, d in candidates.items() if d.status == ACCEPTED]
+
+    def rank(link: Link) -> tuple[float, int]:
+        decision = candidates[link]
+        return decision.dependency, decision.frequency
+
+    incoming = _best_links(facts.activities, starts, accepted, list(candidates), rank)
+    accepted += incoming
+    outgoing = _best_links(
+        facts.activities,
+        ends,
+        _reverse(accepted),
+        _reverse(candidates),
+        lambda link: rank((link[1], link[0])),
+    )
+    return sorted({*incoming, *_reverse(outgoing)}, key=_link_key)
+
+
+def _best_links(
+    activities: list[str],
+    roots: set[str],
+    accepted: list[Link],
+    candidates: list[Link],
+    rank: Callable[[Link], tuple],
+) -> list[Link]:
+    """Arc tambahan supaya setiap aktivitas terjangkau dari `roots`."""
+    has_input = {b for _, b in accepted}
+    added = []
+    for activity in activities:
+        options = [link for link in candidates if link[1] == activity]
+        if activity not in roots and activity not in has_input and options:
+            added.append(max(options, key=rank))
+    # Yang masih terisolasi, misalnya sepasang aktivitas yang hanya saling
+    # terhubung, disambungkan lewat arc terbaik dari bagian yang terjangkau.
+    while True:
+        reached = _reachable(roots, [*accepted, *added])
+        frontier = [(a, b) for a, b in candidates if a in reached and b not in reached]
+        if not frontier:
+            return added
+        added.append(max(frontier, key=rank))
+
+
+def _add_missing_boundaries(
+    facts: LogFacts,
+    links: list[Link],
+    starts: set[str],
+    ends: set[str],
+    names: dict[str, str],
+    warnings: list[str],
+) -> None:
+    """Hubungkan ke source/sink aktivitas yang tidak punya arc untuk dipaksa."""
+    for side, boundary, counts, direction in (
+        ("awal", starts, facts.starts, links),
+        ("akhir", ends, facts.ends, _reverse(links)),
+    ):
+        added = []
+        for activity in facts.activities:
+            if counts[activity] and activity not in _reachable(boundary, direction):
+                boundary.add(activity)
+                added.append(activity)
+        if added:
+            warnings.append(
+                f"Dijadikan aktivitas {side} walau di bawah min_frequency: "
+                f"{_named(added, names)}. Tanpa ini aktivitasnya terputus dari model."
+            )
+
+
+def _reachable(roots: Iterable[str], links: Iterable[Link]) -> set[str]:
+    neighbours: dict[str, list[str]] = {}
+    for a, b in links:
+        neighbours.setdefault(a, []).append(b)
+    reached, stack = set(roots), list(roots)
+    while stack:
+        for b in neighbours.get(stack.pop(), []):
+            if b not in reached:
+                reached.add(b)
+                stack.append(b)
+    return reached
+
+
+def _reverse(links: Iterable[Link]) -> list[Link]:
+    return [(b, a) for a, b in links]
+
+
+# --------------------------------------------------------------------------
+# Algoritma: split dan join
+# --------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Measure:
+    first: str
+    second: str
+    between: tuple[int, int]  # |b>c|, |c>b|
+    beside: tuple[int, int]  # split: |a>b|, |a>c|; join: |b>a|, |c>a|
+    value: float
+    is_and: bool
+
+
+@dataclass(frozen=True)
+class Side:
+    """Semua tetangga satu aktivitas pada satu sisi (keluar atau masuk)."""
+
+    activity: str
+    kind: str  # "split" atau "join"
+    measures: list[Measure]
+    groups: list[frozenset[str]]  # anggota satu grup XOR, antar grup AND
+    conflicts: list[Measure]  # pasangan AND yang terpaksa satu grup XOR
+
+
+def analyse_side(
+    facts: LogFacts, activity: str, neighbours: list[str], kind: str, threshold: float
+) -> Side:
+    follows = facts.follows
+    measures = []
+    for b, c in combinations(ordered(neighbours), 2):
+        between = (follows[b, c], follows[c, b])
+        if kind == "split":
+            beside = (follows[activity, b], follows[activity, c])
+        else:
+            beside = (follows[b, activity], follows[c, activity])
+        value = sum(between) / (sum(beside) + 1)
+        measures.append(Measure(b, c, between, beside, value, value >= threshold))
+
+    xor_links = [(m.first, m.second) for m in measures if not m.is_and]
+    groups: list[frozenset[str]] = []
+    for neighbour in ordered(neighbours):
+        if not any(neighbour in group for group in groups):
+            both_ways = xor_links + _reverse(xor_links)
+            groups.append(frozenset(_reachable([neighbour], both_ways)))
+    conflicts = [
+        m for m in measures
+        if m.is_and and any(m.first in g and m.second in g for g in groups)
+    ]
+    return Side(activity, kind, measures, groups, conflicts)
+
+
+def _gateway_warnings(sides: list[Side], links: list[Link]) -> list[str]:
+    warnings = []
+    conflicts = [
+        f"{m.first} dan {m.second} pada {side.kind} {side.activity}"
+        for side in sides
+        for m in side.conflicts
+    ]
+    if conflicts:
+        warnings.append(
+            f"Relasi AND/XOR tidak konsisten: {', '.join(limited(conflicts))}. "
+            "Pasangan ini dinilai AND, tetapi keduanya sama-sama XOR dengan "
+            "aktivitas lain sehingga terpaksa masuk satu grup XOR. Model tidak "
+            "mengizinkan keduanya terjadi bersamaan di titik itu, padahal log "
+            "menunjukkan sebaliknya."
+        )
+    sequential = [
+        f"{m.first} dan {m.second} pada {side.kind} {side.activity}"
+        for side in sides
+        for m in side.measures
+        if m.is_and
+        and ((m.first, m.second) in links or (m.second, m.first) in links)
+    ]
+    if sequential:
+        warnings.append(
+            f"Dinilai AND padahal berurutan: {', '.join(limited(sequential))}. "
+            "Rumus split/join hanya melihat seberapa sering dua aktivitas "
+            "bersebelahan, jadi tidak bisa membedakan aktivitas paralel dari "
+            "aktivitas berurutan yang kadang dilompati."
+        )
+    return warnings
+
+
+# --------------------------------------------------------------------------
+# Algoritma: konversi ke petri net
+# --------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Silent:
+    id: str
+    label: str
+    frequency: int
+    inputs: list[str]  # id place
+    outputs: list[str]
+
+
+@dataclass
+class DraftNet:
+    """Petri net sebelum disederhanakan. Place disimpan sebagai id -> label."""
+
+    places: dict[str, str] = field(default_factory=dict)
+    inputs: dict[str, list[str]] = field(default_factory=dict)  # aktivitas -> place
+    outputs: dict[str, list[str]] = field(default_factory=dict)
+    silents: list[Silent] = field(default_factory=list)
+
+    def size(self) -> list[int]:
+        arcs = sum(map(len, [*self.inputs.values(), *self.outputs.values()]))
+        arcs += sum(len(s.inputs) + len(s.outputs) for s in self.silents)
+        return [len(self.places), len(self.inputs), len(self.silents), arcs]
+
+
+def draft_petri_net(
+    facts: LogFacts, graph: DependencyGraph, sides: dict[tuple[str, str], Side]
+) -> DraftNet:
+    net = DraftNet(places={"source": "source"})
+    place_of: dict[tuple[str, str, str], str] = {}  # (sisi, aktivitas, tetangga)
+
+    def add_places(activity: str, kind: str, needed: bool) -> list[str]:
+        groups = sides[activity, kind].groups
+        if not groups and needed:
+            groups = [frozenset()]  # hanya terhubung ke source, sink, atau loop
+        direction = "out" if kind == "split" else "in"
+        ids = []
+        for number, group in enumerate(groups, start=1):
+            place_id = f"{direction}_{activity}_{number}"
+            members = "{" + ",".join(ordered(group)) + "}"
+            net.places[place_id] = f"{direction}_{activity}{members if group else ''}"
+            for neighbour in group:
+                place_of[kind, activity, neighbour] = place_id
+            ids.append(place_id)
+        return ids
+
+    for a in facts.activities:
+        looping = (a, a) in graph.links
+        net.inputs[a] = add_places(a, "join", a in graph.starts or looping)
+        net.outputs[a] = add_places(a, "split", a in graph.ends or looping)
+    net.places["sink"] = "sink"
+
+    def add_silent(key: str, label: str, frequency: int, inputs, outputs) -> None:
+        net.silents.append(
+            Silent(f"tau_{key}", f"τ({label})", frequency, inputs, outputs)
+        )
+
+    for a in ordered(graph.starts):
+        add_silent(
+            f"start_{a}", f"source,{a}", facts.starts[a], ["source"], net.inputs[a]
+        )
+    for a, b in graph.links:
+        if a == b:
+            # Mengulang a: ambil kembali semua token keluar, isi semua token masuk.
+            inputs, outputs = net.outputs[a], net.inputs[a]
+        else:
+            inputs = [place_of["split", a, b]]
+            outputs = [place_of["join", b, a]]
+        add_silent(f"{a}_{b}", f"{a},{b}", facts.follows[a, b], inputs, outputs)
+    for a in ordered(graph.ends):
+        add_silent(f"{a}_end", f"{a},sink", facts.ends[a], net.outputs[a], ["sink"])
+    return net
+
+
+def simplify(net: DraftNet) -> tuple[DraftNet, dict[str, str]]:
+    """Hapus τ yang hanya meneruskan token. Juga mengembalikan place pengganti.
+
+    τ boleh dihapus bila ia satu-satunya konsumen place asal dan satu-satunya
+    produsen place tujuan. Satu kali jalan cukup: place asal hanya dikonsumsi τ
+    dan place tujuan hanya diisi τ, jadi penghapusan tidak saling memengaruhi.
+    """
+    consumers = Counter(p for s in net.silents for p in s.inputs)
+    producers = Counter(p for s in net.silents for p in s.outputs)
+    replaced: dict[str, str] = {}
+    labels = dict(net.places)
+    kept = []
+    for silent in net.silents:
+        if len(silent.inputs) == len(silent.outputs) == 1:
+            origin, target = silent.inputs[0], silent.outputs[0]
+            if consumers[origin] == producers[target] == 1:
+                if target == "sink":
+                    replaced[origin] = target
+                else:
+                    replaced[target] = origin
+                    if origin != "source":
+                        labels[origin] = _merged_label(origin, target)
+                continue
+        kept.append(silent)
+
+    def current(places: list[str]) -> list[str]:
+        return [replaced.get(p, p) for p in places]
+
+    simplified = DraftNet(
+        places={p: label for p, label in labels.items() if p not in replaced},
+        inputs={a: current(places) for a, places in net.inputs.items()},
+        outputs={a: current(places) for a, places in net.outputs.items()},
+        silents=[
+            Silent(s.id, s.label, s.frequency, current(s.inputs), current(s.outputs))
+            for s in kept
+        ],
+    )
+    return simplified, replaced
+
+
+def _merged_label(origin: str, target: str) -> str:
+    # Id place berbentuk out_<aktivitas>_<nomor> dan in_<aktivitas>_<nomor>.
+    return f"p_({{{origin.split('_')[1]}}},{{{target.split('_')[1]}}})"
+
+
+def finish_petri_net(
+    net: DraftNet, facts: LogFacts, names: dict[str, str]
+) -> tuple[PetriNet, dict[str, str]]:
+    """Ubah ke format keluaran. Juga mengembalikan peta id draft -> id akhir."""
+    inner = [p for p in net.places if p not in ("source", "sink")]
+    final_id = {"source": "source", "sink": "sink"}
+    final_id |= {p: f"p{number}" for number, p in enumerate(inner, start=1)}
+
+    arcs = []
+    for a in facts.activities:
+        arcs += [make_arc(final_id[p], transition_id(a)) for p in net.inputs[a]]
+        arcs += [make_arc(transition_id(a), final_id[p]) for p in net.outputs[a]]
+    for s in net.silents:
+        arcs += [make_arc(final_id[p], s.id) for p in s.inputs]
+        arcs += [make_arc(s.id, final_id[p]) for p in s.outputs]
+
+    return (
+        PetriNet(
+            places=[
+                Place(
+                    id=final_id[p],
+                    label=net.places[p],
+                    type=p if p in ("source", "sink") else "normal",
+                )
+                for p in ["source", *inner, "sink"]
+            ],
+            transitions=[
+                Transition(
+                    id=transition_id(a),
+                    alias=a,
+                    label=names[a],
+                    frequency=facts.frequency[a],
+                )
+                for a in facts.activities
+            ]
+            + [
+                Transition(
+                    id=s.id, alias="τ", label=s.label, frequency=s.frequency, silent=True
+                )
+                for s in net.silents
+            ],
+            arcs=arcs,
+        ),
+        final_id,
+    )
+
+
+# --------------------------------------------------------------------------
+# Alur utama
+# --------------------------------------------------------------------------
+
+def mine_heuristic(
+    variants: list[tuple[Trace, int]], params: HeuristicParameters | None = None
+) -> HeuristicResult:
+    """Jalankan Heuristic Miner pada varian (terurut dari yang paling sering)."""
+    started = perf_counter()
+    facts, names = encode_log(variants)
+    params = (params or HeuristicParameters()).resolve(facts.num_cases)
+
+    def result(steps, net, warnings, **stats) -> HeuristicResult:
+        visible = sum(not t.silent for t in net.transitions)
+        return HeuristicResult(
+            algorithm="heuristic",
+            aliases=names,
+            parameters=params,
+            steps=steps,
+            petri_net=net,
+            warnings=warnings,
+            stats={
+                "arcs_accepted": stats.get(ACCEPTED, 0),
+                "arcs_rejected": stats.get(REJECTED, 0),
+                "arcs_forced": stats.get(FORCED, 0),
+                "num_places": len(net.places),
+                "num_transitions": len(net.transitions),
+                "num_transitions_visible": visible,
+                "num_transitions_silent": len(net.transitions) - visible,
+                "num_arcs": len(net.arcs),
+                "stopped_early": not net.places,
+                "execution_time_ms": round((perf_counter() - started) * 1000, 2),
+            },
+        )
+
+    if len(facts.activities) > MAX_ACTIVITIES:
+        message = (
+            "Heuristic Miner dihentikan sebelum mulai. Event log memiliki "
+            f"{len(facts.activities)} aktivitas, melebihi batas pengaman "
+            f"{MAX_ACTIVITIES} aktivitas. Periksa apakah kolom activity sudah "
+            "dipilih dengan benar."
+        )
+        step = Step(id="stopped", title="Perhitungan dihentikan", explanation=message)
+        return result([step], PetriNet(), [message])
+
+    graph = build_dependency_graph(facts, params, names)
+    sides = {}
+    for a in facts.activities:
+        for kind, neighbours in (
+            ("split", [y for x, y in graph.links if x == a and y != a]),
+            ("join", [x for x, y in graph.links if y == a and x != a]),
+        ):
+            sides[a, kind] = analyse_side(
+                facts, a, neighbours, kind, params.and_threshold
+            )
+    draft = draft_petri_net(facts, graph, sides)
+    simplified, replaced = simplify(draft)
+    net, final_id = finish_petri_net(simplified, facts, names)
+    graph_highlight = _graph_highlight(graph, draft, replaced, final_id)
+
+    steps = [
+        _frequency_step(facts, params, graph),
+        _dependency_step(facts, params, names),
+        _loop1_step(facts, params),
+        _loop2_step(facts, params),
+        _selection_step(params, graph, graph_highlight),
+        _graph_step(graph, names, graph_highlight),
+        _gateway_step(params, [s for s in sides.values() if s.measures]),
+        _conversion_step(draft, simplified, net),
+        _petri_net_step(net),
+    ]
+    return result(
+        steps,
+        net,
+        graph.warnings + _gateway_warnings(list(sides.values()), graph.links),
+        **Counter(d.status for d in graph.decisions),
+    )
+
+
+# --------------------------------------------------------------------------
+# Format tampilan
+# --------------------------------------------------------------------------
+
+def _link_key(link: Link) -> tuple:
+    return alias_key(link[0]), alias_key(link[1])
+
+
+def _short(value: float) -> str:
+    return f"{value:g}".replace(".", ",")
+
+
+def _named(aliases: Iterable[str], names: dict[str, str]) -> str:
+    return ", ".join(limited(f"{a} ({names[a]})" for a in ordered(aliases)))
+
+
+def _graph_highlight(
+    graph: DependencyGraph,
+    draft: DraftNet,
+    replaced: dict[str, str],
+    final_id: dict[str, str],
+) -> Highlight:
+    """Bagian petri net yang mewakili arc dependency graph yang diterima."""
+    silent_ids = {f"tau_{a}_{b}": (a, b) for a, b in graph.links}
+    places, silents, arcs = {}, [], {}
+    for silent in draft.silents:
+        if silent.id not in silent_ids:
+            continue  # penghubung source atau sink
+        a, b = silent_ids[silent.id]
+        origins = [final_id[replaced.get(p, p)] for p in silent.inputs]
+        targets = [final_id[replaced.get(p, p)] for p in silent.outputs]
+        places |= dict.fromkeys(origins + targets)
+        chain = [(transition_id(a), p) for p in origins]
+        chain += [(p, transition_id(b)) for p in targets]
+        if origins != targets:  # τ tidak dihapus saat penyederhanaan
+            silents.append(silent.id)
+            chain += [(p, silent.id) for p in origins]
+            chain += [(silent.id, p) for p in targets]
+        arcs |= dict.fromkeys(make_arc(*pair).id for pair in chain)
+    return Highlight(places=list(places), transitions=silents, arcs=list(arcs))
+
+
+# --------------------------------------------------------------------------
+# Langkah perhitungan
+# --------------------------------------------------------------------------
+
+def _frequency_step(
+    facts: LogFacts, params: HeuristicParameters, graph: DependencyGraph
+) -> Step:
+    activities = facts.activities
+
+    def status(count: int, used: bool) -> str:
+        if not count:
+            return "-"
+        return "dipakai" if used else "disaring"
+
+    if params.min_frequency_pct is None:
+        origin = "diisi langsung oleh pengguna"
+    else:
+        origin = (
+            f"{_short(params.min_frequency_pct)}% dari {facts.num_cases} case, "
+            "dibulatkan ke atas"
+        )
+    return Step(
+        id="frequency",
+        title="Frekuensi directly-follows |a>b|",
+        explanation=(
+            "Langkah pertama adalah menghitung berapa kali aktivitas b terjadi tepat "
+            "setelah a. Baca dari baris ke kolom. Berbeda dengan Alpha Miner yang "
+            "hanya mencatat ada atau tidak, Heuristic Miner memakai angkanya, "
+            "sehingga urutan yang jarang bisa dikenali sebagai noise. Aktivitas awal "
+            "dan akhir yang frekuensinya di bawah min_frequency juga disaring."
+        ),
+        formula="|a>b| = jumlah kemunculan a yang langsung diikuti b di seluruh log",
+        blocks=[
+            TextBlock(
+                content=f"min_frequency yang dipakai: {params.min_frequency} ({origin})."
+            ),
+            table(
+                "Matriks frekuensi |baris > kolom|",
+                ["", *activities],
+                [[a, *(facts.follows[a, b] for b in activities)] for a in activities],
+            ),
+            table(
+                "Aktivitas awal dan akhir",
+                ["Aktivitas", "Case dimulai", "Awal", "Case berakhir", "Akhir"],
+                [
+                    [
+                        a,
+                        facts.starts[a],
+                        status(facts.starts[a], a in graph.starts),
+                        facts.ends[a],
+                        status(facts.ends[a], a in graph.ends),
+                    ]
+                    for a in activities
+                ],
+            ),
+        ],
+    )
+
+
+def _dependency_step(
+    facts: LogFacts, params: HeuristicParameters, names: dict[str, str]
+) -> Step:
+    activities, follows = facts.activities, facts.follows
+    rows, styles = [], []
+    for a in activities:
+        row, style = [a], [None]
+        for b in activities:
+            value = dependency(follows, a, b)
+            row.append("-" if a == b else decimal(value))
+            if a == b or value == 0:
+                style.append(None)
+            elif value < 0:
+                style.append("reverse")
+            else:
+                style.append(
+                    "causal" if value >= params.dependency_threshold else None
+                )
+        rows.append(row)
+        styles.append(style)
+    return Step(
+        id="dependency",
+        title="Matriks dependency a⇒b",
+        explanation=(
+            "Dependency mengukur seberapa yakin kita bahwa a menyebabkan b, dari -1 "
+            "sampai 1. Mendekati 1: b hampir selalu setelah a dan jarang sebaliknya. "
+            "Mendekati 0: kedua arah sama sering, jadi tidak ada urutan yang jelas. "
+            "Negatif: yang terjadi justru kebalikannya. Angka +1 pada penyebut "
+            "membuat pasangan yang jarang muncul mendapat nilai lebih rendah, tetapi "
+            "pengaruhnya kecil. Karena itu dependency tinggi saja belum cukup dan "
+            "frekuensi tetap diperiksa di langkah seleksi. Diagonal dibahas terpisah "
+            "sebagai loop panjang 1."
+        ),
+        formula="a⇒b = (|a>b| − |b>a|) / (|a>b| + |b>a| + 1),  untuk a ≠ b",
+        blocks=[
+            table("Matriks dependency", ["", *activities], rows, styles),
+            *(
+                TextBlock(content=text)
+                for text in _worked_examples(facts, names)
+            ),
+        ],
+    )
+
+
+def _worked_examples(facts: LogFacts, names: dict[str, str]) -> list[str]:
+    """Tiga contoh hitungan: arc utama, arc noise, dan arc negatif."""
+    follows = facts.follows
+    values = {
+        (a, b): dependency(follows, a, b) for a, b in follows if a != b
+    }
+    if not values:
+        return ["Tidak ada pasangan aktivitas berbeda untuk dijadikan contoh."]
+
+    def calculate(link: Link) -> str:
+        a, b = link
+        forward, backward = follows[a, b], follows[b, a]
+        return (
+            f"{a} ({names[a]}) ⇒ {b} ({names[b]}): |{a}>{b}| = {forward} dan "
+            f"|{b}>{a}| = {backward}, jadi ({forward} − {backward}) / "
+            f"({forward} + {backward} + 1) = {forward - backward} / "
+            f"{forward + backward + 1} ≈ {decimal(dependency(follows, a, b), 5)}."
+        )
+
+    ranked = sorted(values, key=lambda link: (-follows[link], _link_key(link)))
+    main = ranked[0]
+    texts = [f"Contoh 1, arc utama (paling sering). {calculate(main)}"]
+
+    rare = [
+        link for link in ranked
+        if values[link] > 0 and follows[link] < 0.05 * follows[main]
+    ]
+    if rare:
+        noise = max(rare, key=lambda link: values[link])
+        texts.append(
+            "Contoh 2, dependency tinggi tetapi jarang terjadi (calon noise). "
+            f"{calculate(noise)} Arc ini hanya muncul {follows[noise]} kali, atau "
+            f"{percent(follows[noise], follows[main])} dari arc utama. Nilainya tinggi "
+            "karena arah sebaliknya jarang atau tidak pernah terjadi, bukan karena "
+            "arc ini penting."
+        )
+    else:
+        texts.append("Contoh 2: tidak ada arc jarang yang dependency-nya positif.")
+
+    negative = [link for link in ranked if values[link] < 0]
+    link = negative[0] if negative else (main[1], main[0])
+    texts.append(
+        f"Contoh 3, dependency negatif. {calculate(link)} Artinya urutan yang "
+        f"sebenarnya adalah {link[1]} lalu {link[0]}."
+    )
+    return texts
+
+
+def _loop1_step(facts: LogFacts, params: HeuristicParameters) -> Step:
+    rows, styles, accepted = [], [], []
+    for a in facts.activities:
+        frequency = facts.follows[a, a]
+        if not frequency:
+            continue
+        value = dependency(facts.follows, a, a)
+        ok = value >= params.loop1_threshold and frequency >= params.min_frequency
+        if ok:
+            accepted.append(a)
+        rows.append([a, frequency, decimal(value), "diterima" if ok else "ditolak"])
+        styles.append([None, None, None, ACCEPTED if ok else REJECTED])
+    if rows:
+        block = table(
+            "Aktivitas yang pernah berulang langsung",
+            ["Aktivitas", "|a>a|", "a⇒a", "Status"],
+            rows,
+            styles,
+        )
+    else:
+        block = TextBlock(
+            content=(
+                "Tidak ditemukan: tidak ada aktivitas yang terjadi dua kali "
+                "berturut-turut."
+            )
+        )
+    return Step(
+        id="loop1",
+        title="Loop panjang 1 (a langsung diikuti a)",
+        explanation=(
+            "Aktivitas bisa berulang langsung, misalnya dokumen yang diperiksa dua "
+            "kali berturut-turut. Rumus dependency biasa selalu menghasilkan 0 untuk "
+            "kasus ini, jadi dipakai rumus khusus. Loop diterima bila nilainya "
+            f"minimal loop1_threshold ({_short(params.loop1_threshold)}) dan "
+            f"frekuensinya minimal min_frequency ({params.min_frequency}). Alpha "
+            "Miner tidak bisa memodelkan loop seperti ini."
+        ),
+        formula="a⇒a = |a>a| / (|a>a| + 1)",
+        blocks=[block],
+        highlight=Highlight(transitions=[transition_id(a) for a in accepted]),
+    )
+
+
+def _loop2_step(facts: LogFacts, params: HeuristicParameters) -> Step:
+    accepted = find_loop2_pairs(facts, params)
+    rows, styles = [], []
+    for a, b in _loop2_candidates(facts):
+        ok = (a, b) in accepted
+        rows.append(
+            [
+                f"{a}, {b}",
+                facts.short_loops[a, b],
+                facts.short_loops[b, a],
+                decimal(loop2_dependency(facts.short_loops, a, b)),
+                "diterima" if ok else "ditolak",
+            ]
+        )
+        styles.append([None, None, None, None, ACCEPTED if ok else REJECTED])
+    if rows:
+        block = table(
+            "Pasangan yang pernah berulang bergantian",
+            ["a, b", "|a>>b|", "|b>>a|", "a⇒₂b", "Status"],
+            rows,
+            styles,
+        )
+    else:
+        block = TextBlock(
+            content="Tidak ditemukan: tidak ada pola a,b,a di event log."
+        )
+    looping = ordered({a for pair in accepted for a in pair})
+    return Step(
+        id="loop2",
+        title="Loop panjang 2 (pola a,b,a)",
+        explanation=(
+            "Dua aktivitas bisa berulang bergantian, misalnya revisi lalu periksa "
+            "lalu revisi lagi. Karena kedua arah sama-sama sering, dependency biasa "
+            "mendekati 0 dan loop ini akan terlewat. Maka pola a,b,a dihitung secara "
+            "khusus. Bila nilainya minimal loop2_threshold "
+            f"({_short(params.loop2_threshold)}) dan jumlah polanya minimal "
+            f"min_frequency ({params.min_frequency}), arc a → b dan b → a "
+            "dua-duanya diterima."
+        ),
+        formula=(
+            "a⇒₂b = (|a>>b| + |b>>a|) / (|a>>b| + |b>>a| + 1),  "
+            "dengan |a>>b| = jumlah pola a,b,a"
+        ),
+        blocks=[block],
+        highlight=Highlight(transitions=[transition_id(a) for a in looping]),
+    )
+
+
+def _status_text(decision: ArcDecision) -> str:
+    if decision.status == REJECTED:
+        return "ditolak"
+    if decision.status == FORCED:
+        return "dipaksa (all-tasks-connected)"
+    return f"diterima ({decision.note})" if decision.note else "diterima"
+
+
+def _selection_step(
+    params: HeuristicParameters, graph: DependencyGraph, highlight: Highlight
+) -> Step:
+    return Step(
+        id="arc_selection",
+        title="Seleksi arc",
+        explanation=(
+            "Setiap pasangan dengan dependency positif adalah kandidat arc. Kandidat "
+            "diterima bila lolos tiga saringan: (1) dependency minimal "
+            f"dependency_threshold ({_short(params.dependency_threshold)}); "
+            f"(2) frekuensi minimal min_frequency ({params.min_frequency}); "
+            "(3) selisih dependency-nya tidak lebih dari relative_to_best "
+            f"({_short(params.relative_to_best)}) terhadap arc terbaik yang keluar "
+            "dari a atau arc terbaik yang masuk ke b. Pembandingnya hanya arc yang "
+            "lolos saringan frekuensi. Bila all_tasks_connected aktif, aktivitas yang "
+            "terputus dihubungkan lewat arc terbaiknya walaupun tidak lolos."
+        ),
+        blocks=[
+            table(
+                "Kandidat arc dari yang paling sering",
+                ["Arc", "Frekuensi", "Dependency", "Status", "Alasan ditolak"],
+                [
+                    [
+                        f"{d.link[0]} → {d.link[1]}",
+                        d.frequency,
+                        decimal(d.dependency),
+                        _status_text(d),
+                        "-" if d.status == ACCEPTED else d.note,
+                    ]
+                    for d in graph.decisions
+                ],
+                [[None, None, None, d.status, None] for d in graph.decisions],
+            )
+            if graph.decisions
+            else TextBlock(content="Tidak ada kandidat arc.")
+        ],
+        highlight=Highlight(arcs=highlight.arcs),
+    )
+
+
+def _graph_step(
+    graph: DependencyGraph, names: dict[str, str], highlight: Highlight
+) -> Step:
+    chosen = [d for d in graph.decisions if d.status != REJECTED]
+    chosen.sort(key=lambda d: _link_key(d.link))
+    return Step(
+        id="dependency_graph",
+        title="Dependency graph",
+        explanation=(
+            "Arc yang lolos membentuk dependency graph: peta aktivitas mana yang "
+            "memicu aktivitas mana. Graph ini belum menjelaskan apakah percabangan "
+            "berarti memilih salah satu (XOR) atau menjalankan semuanya (AND). Itu "
+            "ditentukan di langkah berikutnya."
+        ),
+        blocks=[
+            sets(
+                Aktivitas=ordered(names),
+                Awal=ordered(graph.starts),
+                Akhir=ordered(graph.ends),
+            ),
+            table(
+                "Arc pada dependency graph",
+                ["Dari", "Ke", "Frekuensi", "Dependency"],
+                [
+                    [
+                        f"{d.link[0]} ({names[d.link[0]]})",
+                        f"{d.link[1]} ({names[d.link[1]]})",
+                        d.frequency,
+                        decimal(d.dependency),
+                    ]
+                    for d in chosen
+                ],
+            ),
+        ],
+        highlight=Highlight(
+            places=highlight.places,
+            transitions=[transition_id(a) for a in ordered(names)]
+            + highlight.transitions,
+            arcs=highlight.arcs,
+        ),
+    )
+
+
+def _gateway_step(params: HeuristicParameters, sides: list[Side]) -> Step:
+    """`sides` hanya berisi sisi dengan lebih dari satu tetangga."""
+    if sides:
+        rows, styles = [], []
+        for side in sides:
+            a = side.activity
+            for m in side.measures:
+                b, c = m.first, m.second
+                measure = (
+                    f"{a}⇒({b}∧{c})" if side.kind == "split" else f"({b}∧{c})⇒{a}"
+                )
+                rows.append(
+                    [
+                        f"{side.kind} {a}",
+                        measure,
+                        f"({m.between[0]} + {m.between[1]}) / "
+                        f"({m.beside[0]} + {m.beside[1]} + 1)",
+                        decimal(m.value),
+                        "AND" if m.is_and else "XOR",
+                    ]
+                )
+                styles.append(
+                    [None] * 4 + ["parallel" if m.is_and else "unrelated"]
+                )
+        blocks = [
+            table(
+                "Perhitungan setiap pasangan cabang",
+                ["Titik", "Ukuran", "Perhitungan", "Nilai", "Jenis"],
+                rows,
+                styles,
+            ),
+            table(
+                "Hasil pengelompokan",
+                ["Titik", "Cabang"],
+                [[f"{s.kind} {s.activity}", _format_groups(s.groups)] for s in sides],
+            ),
+        ]
+    else:
+        blocks = [
+            TextBlock(
+                content=(
+                    "Semua aktivitas berurutan tunggal: tidak ada aktivitas yang "
+                    "punya lebih dari satu cabang masuk atau keluar."
+                )
+            )
+        ]
+    return Step(
+        id="gateways",
+        title="Analisis split dan join (AND atau XOR)",
+        explanation=(
+            "Split adalah aktivitas dengan beberapa cabang keluar, join adalah "
+            "aktivitas dengan beberapa cabang masuk. Kalau b dan c sering "
+            "bersebelahan, keduanya dijalankan dalam kasus yang sama, jadi cabangnya "
+            "AND. Kalau tidak pernah bersebelahan, biasanya hanya salah satu yang "
+            "dipilih, jadi cabangnya XOR. Batasnya adalah and_threshold "
+            f"({_short(params.and_threshold)}): nilai yang sama atau lebih besar "
+            "berarti AND. Cabang yang saling XOR dikumpulkan dalam satu grup, dan "
+            "antar grup bersifat AND. Loop panjang 1 tidak ikut dihitung."
+        ),
+        formula=(
+            "split: a⇒(b∧c) = (|b>c| + |c>b|) / (|a>b| + |a>c| + 1);  "
+            "join: (b∧c)⇒a = (|b>c| + |c>b|) / (|b>a| + |c>a| + 1)"
+        ),
+        blocks=blocks,
+        highlight=Highlight(
+            transitions=[
+                transition_id(a) for a in ordered({side.activity for side in sides})
+            ]
+        ),
+    )
+
+
+def _format_groups(groups: list[frozenset[str]]) -> str:
+    texts = [" XOR ".join(ordered(group)) for group in groups]
+    if len(texts) == 1:
+        return texts[0]
+    return " AND ".join(f"({t})" if " " in t else t for t in texts)
+
+
+def _conversion_step(before: DraftNet, after: DraftNet, net: PetriNet) -> Step:
+    kept = {silent.id for silent in after.silents}
+    names = ("Place", "Transition aktivitas", "Transition τ", "Arc")
+    return Step(
+        id="conversion",
+        title="Konversi ke petri net",
+        explanation=(
+            "Setiap aktivitas menjadi transition. Setiap grup cabang keluar mendapat "
+            "satu place output dan setiap grup cabang masuk mendapat satu place "
+            "input. Untuk setiap arc a → b dibuat silent transition τ(a,b), yaitu "
+            "langkah bantu yang memindahkan token dari place output a ke place input "
+            "b tanpa mewakili aktivitas nyata. Place source dan sink dihubungkan ke "
+            "aktivitas awal dan akhir dengan cara yang sama. Setelah itu τ yang "
+            "hanya meneruskan token dihapus dan kedua place-nya digabung. τ yang "
+            "tersisa memang diperlukan, misalnya untuk menyatakan pilihan (XOR)."
+        ),
+        formula=(
+            "τ dihapus ⇔ τ satu-satunya konsumen place asal dan satu-satunya "
+            "produsen place tujuan"
+        ),
+        blocks=[
+            table(
+                "Ukuran petri net",
+                ["Elemen", "Sebelum", "Sesudah"],
+                [list(row) for row in zip(names, before.size(), after.size())],
+            ),
+            table(
+                "Silent transition",
+                ["τ", "Dari place", "Ke place", "Penyederhanaan"],
+                [
+                    [
+                        s.label,
+                        ", ".join(before.places[p] for p in s.inputs),
+                        ", ".join(before.places[p] for p in s.outputs),
+                        "dipertahankan" if s.id in kept else "dihapus",
+                    ]
+                    for s in before.silents
+                ],
+            ),
+        ],
+        highlight=Highlight(
+            places=[p.id for p in net.places],
+            transitions=[t.id for t in net.transitions if t.silent],
+        ),
+    )
+
+
+def _petri_net_step(net: PetriNet) -> Step:
+    visible = [t for t in net.transitions if not t.silent]
+    silent = len(net.transitions) - len(visible)
+    return Step(
+        id="petri_net",
+        title="Petri net akhir",
+        explanation=(
+            "Transition (kotak) adalah aktivitas, place (lingkaran) adalah kondisi di "
+            "antara aktivitas, dan arc (panah) menunjukkan aliran token. Kotak τ "
+            "hanya langkah bantu dan tidak ada di event log. Model ini "
+            "menggambarkan perilaku yang umum: case yang urutannya disaring "
+            "sebagai noise memang tidak diikuti oleh model. Heuristic Miner juga "
+            "tidak menjamin model selalu selesai dengan bersih (sound), terutama bila "
+            "percabangannya rumit."
+        ),
+        blocks=[
+            TextBlock(
+                content=(
+                    f"Petri net terdiri dari {len(net.places)} place, {len(visible)} "
+                    f"transition aktivitas, {silent} transition τ, dan "
+                    f"{len(net.arcs)} arc."
+                )
+            ),
+            table(
+                "Daftar transition aktivitas",
+                ["Alias", "Aktivitas", "Jumlah event"],
+                [[t.alias, t.label, t.frequency] for t in visible],
+            ),
+        ],
+    )

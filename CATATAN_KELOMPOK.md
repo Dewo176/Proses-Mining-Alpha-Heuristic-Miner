@@ -63,3 +63,28 @@ keduanya pun hilang.
 **"Apakah ini bug?"**
 Bukan. Place yang dihasilkan sama persis dengan hasil pm4py (ada test-nya). Ini
 keterbatasan Alpha Miner, dan alasan Heuristic Miner memakai threshold frekuensi.
+
+## Kalau ditanya dosen: Heuristic Miner pada dataset asuransi
+
+**Perbandingan di dataset asli** (fitness, presisi, dan soundness diukur dengan pm4py)
+
+| Model | Case yang cocok | Fitness | Presisi | Sound? | Place / transition / arc |
+|---|---|---|---|---|---|
+| Alpha | 0% | 0,875 | 0,811 | tidak | 6 / 6 / 12 |
+| Heuristic, default (2%) | 97,55% | 0,996 | 1,0 | ya | 7 / 6 / 12 |
+| Heuristic, min_frequency = 1 | 97,55% | 0,998 | 1,0 | tidak | 15 / 12 / 33 |
+
+**"Kenapa min_frequency default-nya 2%, bukan 1%?"**
+1% dari 30.000 case adalah 300, sedangkan tiga arc noise muncul 371, 359, dan 358
+kali. Dependency-nya juga tinggi (0,96 sampai 0,99), jadi ketiganya lolos. Dengan 2%
+(600 case) yang tersisa tepat jalur utamanya.
+
+**"Bukankah dependency tinggi berarti hubungannya kuat?"**
+Belum tentu. FNOL → Claim Decision hanya terjadi 192 kali, tetapi dependency-nya
+192/193 ≈ 0,995 karena arah sebaliknya tidak pernah terjadi. Karena itu frekuensi
+juga harus disaring.
+
+**"Fitness min_frequency = 1 malah lebih tinggi, kenapa bukan itu yang dipakai?"**
+Selisihnya hanya 0,002 dan jumlah case yang cocok sama persis. Sebagai gantinya
+modelnya dua kali lebih besar dan tidak sound. Model yang lebih sederhana lebih
+berguna.

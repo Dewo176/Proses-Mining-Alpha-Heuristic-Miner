@@ -10,10 +10,11 @@ from pydantic import ValidationError
 from app.api import routes
 from app.core.aliases import build_aliases
 from app.core.eventlog import build_event_log
+from app.core.log_facts import collect_facts
 from app.core.steps import MinerResult, Step, TableBlock
 from app.core.validation import load_and_validate
 from app.miners import alpha
-from app.miners.alpha import build_footprint, collect_facts, find_pairs, mine_alpha
+from app.miners.alpha import build_footprint, find_pairs, mine_alpha
 
 REAL_DATASET = Path(__file__).parent.parent / "data" / "Insurance_claims_event_log.csv"
 needs_real_dataset = pytest.mark.skipif(

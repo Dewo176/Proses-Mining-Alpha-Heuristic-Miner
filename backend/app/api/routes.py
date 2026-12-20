@@ -1,16 +1,22 @@
 """Endpoint HTTP."""
 
 from dataclasses import asdict
+from typing import Annotated
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app.core.eventlog import build_event_log
 from app.core.steps import MinerResult
-from app.core.store import StoredDataset, store
+from app.core.store import StoredDataset, heuristic_cache, store
 from app.core.validation import DatasetValidationError, load_and_validate
 from app.miners.alpha import mine_alpha
+from app.miners.heuristic import (
+    HeuristicParameters,
+    HeuristicResult,
+    mine_heuristic,
+)
 
 router = APIRouter(prefix="/api")
 
@@ -92,6 +98,19 @@ def get_alpha(dataset_id: str):
     if "alpha" not in dataset.mining_cache:
         dataset.mining_cache["alpha"] = mine_alpha(dataset.log.variants)
     return dataset.mining_cache["alpha"]
+
+
+@router.get("/datasets/{dataset_id}/mine/heuristic", response_model=HeuristicResult)
+def get_heuristic(
+    dataset_id: str, parameters: Annotated[HeuristicParameters, Query()]
+):
+    dataset = _get_dataset(dataset_id)
+    key = (dataset_id, parameters)
+    result = heuristic_cache.get(key)
+    if result is None:
+        result = mine_heuristic(dataset.log.variants, parameters)
+        heuristic_cache.put(key, result)
+    return result
 
 
 def _get_dataset(dataset_id: str) -> StoredDataset:

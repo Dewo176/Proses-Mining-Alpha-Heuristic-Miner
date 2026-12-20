@@ -3,14 +3,22 @@
 Frontend dan ekspor PDF cukup punya satu penampil untuk format ini.
 """
 
+from collections.abc import Iterable
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.core.petri_net import PetriNet
 
-# Penanda warna sel tabel: → causal, ← reverse, || parallel, # unrelated.
-CellStyle = Literal["causal", "reverse", "parallel", "unrelated"]
+# Penanda warna sel tabel.
+CellStyle = Literal[
+    # relasi: →, ←, ||, #
+    "causal", "reverse", "parallel", "unrelated",
+    # status seleksi arc
+    "accepted", "rejected", "forced",
+]
+
+MAX_DISPLAY_ITEMS = 100  # batas baris/anggota yang ditampilkan per blok
 
 
 class _Strict(BaseModel):
@@ -80,3 +88,54 @@ class MinerResult(_Strict):
     petri_net: PetriNet
     warnings: list[str]
     stats: dict[str, bool | int | float]
+
+
+# --------------------------------------------------------------------------
+# Pembantu untuk menyusun blocks
+# --------------------------------------------------------------------------
+
+def percent(part: int, total: int) -> str:
+    percentage = 100 * part / total
+    if 0 < percentage < 0.01:
+        return "<0,01%"  # "0,00%" akan terbaca seolah tidak pernah terjadi
+    return f"{percentage:.2f}%".replace(".", ",")
+
+
+def limited(items: Iterable[str]) -> list[str]:
+    items = list(items)
+    hidden = len(items) - MAX_DISPLAY_ITEMS
+    if hidden <= 0:
+        return items
+    return [*items[:MAX_DISPLAY_ITEMS], f"... dan {hidden} lainnya"]
+
+
+def table(
+    caption: str,
+    columns: list[str],
+    rows: list[list],
+    cell_styles: list[list[CellStyle | None]] | None = None,
+) -> TableBlock:
+    if len(rows) > MAX_DISPLAY_ITEMS:
+        caption += f" (ditampilkan {MAX_DISPLAY_ITEMS} dari {len(rows)} baris)"
+    return TableBlock(
+        caption=caption,
+        columns=columns,
+        rows=rows[:MAX_DISPLAY_ITEMS],
+        cell_styles=cell_styles and cell_styles[:MAX_DISPLAY_ITEMS],
+    )
+
+
+def sets(**items: Iterable[str]) -> SetsBlock:
+    return SetsBlock(
+        items=[SetItem(label=k, value=limited(v)) for k, v in items.items()]
+    )
+
+
+def decimal(value: float, digits: int = 3) -> str:
+    """Format desimal gaya Indonesia: 0.615 menjadi 0,615."""
+    text = f"{value:.{digits}f}"
+    if abs(value) < 1 and text.lstrip("-") == f"{1:.{digits}f}":
+        # Dependency tidak pernah tepat 1, jadi jangan dibulatkan menjadi 1.
+        limit = f"0,{'9' * digits}"
+        return f">{limit}" if value > 0 else f"<-{limit}"
+    return text.replace(".", ",")
