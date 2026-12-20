@@ -11,11 +11,11 @@ powershell -ExecutionPolicy Bypass -File start-demo.ps1
 Skrip ini menjalankan backend **tanpa `--reload`** dan frontend di jendela terpisah,
 lalu membuka http://localhost:5173. Untuk berhenti, tutup kedua jendela itu.
 
-Di laptop baru, siapkan dulu sekali saja (butuh internet):
+Di laptop baru, atau setelah mengambil versi terbaru, siapkan dulu (butuh internet):
 
 ```powershell
 cd backend
-python -m venv .venv
+python -m venv .venv   # lewati bila folder .venv sudah ada
 .venv\Scripts\python -m pip install -r requirements.txt
 cd ..\frontend
 npm.cmd install
@@ -26,6 +26,30 @@ ada file kode yang berubah, dan dataset yang sudah di-upload ikut hilang. Kalau
 server sempat mati, upload ulang datasetnya.
 
 Upload dataset asli (180.000 baris) butuh sekitar 6–7 detik. Itu wajar.
+
+Sebelum presentasi, buka tab **Analisis bisnis** sekali dan tunggu sampai kartu
+terakhir muncul. Perhitungan pm4py yang pertama butuh beberapa detik.
+
+Di layar yang lebarnya di bawah 1536 piksel, tombol Filter, Ekspor PDF, dan Ganti
+dataset di kanan atas hanya berupa ikon. Arahkan mouse untuk melihat namanya.
+
+### Urutan demo tab Analisis bisnis
+
+1. **Ringkasan KPI**: separuh klaim selesai dalam 35,0 hari, 1 dari 10 klaim butuh
+   lebih dari 40,8 hari.
+2. **Analisis varian**: klik Varian 2. Kotak biru menunjukkan aktivitas yang tertukar.
+3. **Waktu tunggu dan bottleneck**: arc merah FNOL → Assign Claim, median 15,0 hari.
+4. **Segmentasi**: RPA dan manusia sama lamanya.
+5. **Tren bulanan**: jumlah case naik turun, median durasinya tetap.
+6. **Kasus menyimpang berisiko**: klik "Lihat case" pada risiko tinggi, lalu
+   "Unduh CSV" sebagai daftar kerja auditor.
+7. **Perbandingan Alpha dan Heuristic**: ubah slider di tab petri net, lalu kembali
+   ke sini. Baris ketiga tabelnya ikut berubah.
+8. **Filter** (kanan atas): pilih RPA saja. Petri net, PDF, dan semua kartu dihitung
+   ulang untuk subset itu. Tutup dengan "Hapus filter".
+
+Saat ekspor PDF, centang "Sertakan ringkasan analisis bisnis" bila ingin bagian ini
+ikut masuk laporan.
 
 ## Kalau ditanya dosen: validasi dataset
 
@@ -100,3 +124,77 @@ juga harus disaring.
 Selisihnya hanya 0,002 dan jumlah case yang cocok sama persis. Sebagai gantinya
 modelnya dua kali lebih besar dan tidak sound. Model yang lebih sederhana lebih
 berguna.
+
+Angka-angka ini juga tampil di aplikasi, di kartu "Perbandingan Alpha dan Heuristic".
+
+## Kalau ditanya dosen: analisis bisnis
+
+**Temuan utama di dataset asli**
+
+| Pertanyaan bisnis | Jawaban |
+|---|---|
+| Di mana klaim paling lama menunggu? | FNOL → Assign Claim: median 15,0 hari, 43% dari seluruh waktu tunggu |
+| Apakah RPA lebih cepat? | Tidak terlihat: 35,0 hari untuk RPA (10.600 case) dan manusia (19.400 case) |
+| Berapa klaim yang menyimpang? | 735 dari 30.000 case (2,45%) |
+| Berapa yang berisiko tinggi? | 186 case, total nilai klaim 1.051.766 |
+
+Risiko tinggi terdiri dari 178 klaim yang ditutup sebelum pembayaran dan 8 pembayaran
+sebelum keputusan klaim.
+
+**"Apa saran untuk pemilik bisnis?"**
+Percepat penugasan klaim dulu. Transisi lain hanya sekitar 5 hari, jadi perbaikan di
+sana dampaknya lebih kecil. Menambah RPA saja belum tentu membantu, karena lama
+proses dan kepatuhannya hampir sama dengan manusia. Data ini tidak menjelaskan
+*kenapa* penugasan lambat; itu harus ditanyakan ke tim operasional.
+
+**"Kenapa median dan P90, bukan rata-rata?"**
+Rata-rata mudah tertarik oleh beberapa case yang sangat lama. Median menggambarkan
+case yang biasa, sedangkan P90 dipakai untuk menjanjikan batas waktu. Rata-rata tetap
+ada di tabel waktu tunggu.
+
+**"Waktu tunggu dihitung dari mana?"**
+Selisih timestamp dua event berurutan dalam satu case. Log hanya punya satu timestamp
+per event, jadi lama pengerjaan dan lama menunggu tidak bisa dipisahkan.
+
+**"Kenapa transisi yang jarang tidak disebut bottleneck?"**
+Bottleneck hanya dipilih dari transisi yang terjadi di minimal 5% jumlah case (1.500
+kali). FNOL → Claim Decision juga lambat (14,6 hari), tetapi hanya terjadi 192 kali.
+Semua transisi tetap ada di tabel.
+
+**"Kenapa agent_name dan adjuster_name tidak dianalisis?"**
+Keduanya punya sekitar 25.800 nilai berbeda untuk 30.000 case. Satu nama rata-rata hanya
+muncul di 1,2 case, jadi membandingkan kinerja per orang tidak bermakna. Aplikasi
+menuliskan alasan ini di kartu Segmentasi.
+
+**"Bagaimana aplikasi tahu ada penyimpangan?"**
+Varian tersering dianggap alur normal. Case lain dibandingkan dengannya: urutan
+terbalik, aktivitas dilewati, jumlahnya berbeda, atau ada aktivitas di luar alur. Satu
+case bisa masuk beberapa kategori. Bila varian utamanya kurang dari 50% case, aplikasi
+memperingatkan bahwa "menyimpang" belum tentu salah.
+
+**"Siapa yang menentukan tingkat risikonya?"**
+Kami, untuk empat pasangan aktivitas klaim asuransi. Kategori lain ditulis "Belum
+dinilai", karena risikonya harus ditentukan pemilik bisnis.
+
+**"Apakah 186 case itu pasti kecurangan?"**
+Tidak. Data hanya menunjukkan urutan pencatatan, jadi bisa saja waktunya salah dicatat.
+Daftar itu untuk diperiksa, bukan bukti pelanggaran.
+
+**"Katanya algoritmanya ditulis sendiri, kok ada pm4py?"**
+Petri net tetap dibuat oleh Alpha Miner dan Heuristic Miner buatan sendiri. pm4py hanya
+mengukur hasilnya (fitness, precision, soundness), dan di layar ditandai "dihitung
+dengan pm4py". Ada test yang memastikan pm4py tidak dipakai di bagian lain aplikasi.
+
+**"Arti fitness, precision, dan sound?"**
+- Fitness: seberapa banyak perilaku di data yang bisa diikuti model.
+- Precision: seberapa sedikit model mengizinkan perilaku yang tidak pernah terjadi.
+- Sound: setiap case dijamin bisa selesai tanpa macet.
+
+**"Bisa untuk dataset lain?"**
+Bisa. Kolom kategori, angka, dan nilai uang dikenali otomatis. Yang khusus asuransi
+hanya label dan tingkat risiko empat penyimpangan tadi; dataset lain memakai label
+umum seperti "X terjadi sebelum Y".
+
+**"Filter tanggal memotong case?"**
+Tidak. Yang dilihat adalah tanggal event pertamanya, lalu case itu diambil utuh. Kalau
+dipotong, case tampak lebih cepat dan aktivitasnya seolah dilewati.
