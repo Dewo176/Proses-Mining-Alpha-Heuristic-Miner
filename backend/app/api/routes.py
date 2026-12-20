@@ -4,14 +4,34 @@ from dataclasses import asdict
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
+import pandas as pd
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from app.analysis.deviations import CasePage, case_page, cases_csv, deviating_cases
+from app.analysis.evaluation import (
+    Evaluation,
+    ModelQuality,
+    conclude,
+    evaluate_model,
+)
+from app.analysis.report import BusinessReport
 from app.core.eventlog import build_event_log
+from app.core.filtering import (
+    FilterCriteria,
+    FilterError,
+    FilterOptions,
+    filter_options,
+)
 from app.core.steps import MinerResult
-from app.core.store import StoredDataset, heuristic_cache, store
+from app.core.store import (
+    StoredDataset,
+    heuristic_cache,
+    quality_cache,
+    store,
+)
 from app.core.validation import DatasetValidationError, load_and_validate
 from app.export.image import ImageError, decode_png
 from app.export.pdf import build_pdf, pdf_filename
@@ -41,12 +61,19 @@ class SummaryResponse(BaseModel):
     attribute_columns: list[str]
 
 
+class FilterResponse(BaseModel):
+    source_dataset_id: str
+    criteria: FilterCriteria
+    description: list[str]
+
+
 class DatasetResponse(BaseModel):
     dataset_id: str
     filename: str
     mapping: MappingResponse
     summary: SummaryResponse
     warnings: list[str]
+    filter: FilterResponse | None  # None untuk dataset asli
 
 
 class UploadErrorResponse(BaseModel):
@@ -69,6 +96,7 @@ class ExportRequest(BaseModel):
     parameters: dict[str, Any] = {}
     # PNG base64. Boleh kosong hanya bila petri net-nya tidak dibentuk.
     petri_net_image: str | None = None
+    include_business_analysis: bool = False
 
 
 @router.get("/health")
@@ -111,6 +139,21 @@ def get_summary(dataset_id: str):
     return _to_response(_get_dataset(dataset_id))
 
 
+@router.get("/datasets/{dataset_id}/filter-options", response_model=FilterOptions)
+def get_filter_options(dataset_id: str):
+    return filter_options(_get_dataset(dataset_id).analysis.cases)
+
+
+@router.post("/datasets/{dataset_id}/filter", response_model=DatasetResponse)
+def filter_dataset(dataset_id: str, criteria: FilterCriteria):
+    """Membuat dataset turunan; dataset asalnya tidak berubah."""
+    try:
+        dataset = store.add_filtered(_get_dataset(dataset_id), criteria)
+    except FilterError as exc:
+        return JSONResponse(status_code=422, content={"errors": [str(exc)]})
+    return _to_response(dataset)
+
+
 @router.get("/datasets/{dataset_id}/mine/alpha", response_model=MinerResult)
 def get_alpha(dataset_id: str):
     return _mine_alpha(_get_dataset(dataset_id))
@@ -121,6 +164,62 @@ def get_heuristic(
     dataset_id: str, parameters: Annotated[HeuristicParameters, Query()]
 ):
     return _mine_heuristic(_get_dataset(dataset_id), parameters)
+
+
+@router.get("/datasets/{dataset_id}/analysis", response_model=BusinessReport)
+def get_analysis(dataset_id: str):
+    return _get_dataset(dataset_id).analysis.report
+
+
+@router.get("/datasets/{dataset_id}/analysis/cases", response_model=CasePage)
+def get_deviating_cases(
+    dataset_id: str,
+    category: str | None = None,
+    search: str = "",
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=200)] = 25,
+):
+    """Tabel case yang tidak mengikuti varian utama, satu halaman."""
+    dataset = _get_dataset(dataset_id)
+    frame = _deviating_cases(dataset, category, search)
+    return case_page(frame, offset, limit, dataset.analysis.cases.value_column)
+
+
+@router.get("/datasets/{dataset_id}/analysis/cases.csv", response_class=Response)
+def download_deviating_cases(
+    dataset_id: str, category: str | None = None, search: str = ""
+):
+    """Semua case yang lolos filter, bukan hanya halaman yang sedang tampil."""
+    frame = _deviating_cases(_get_dataset(dataset_id), category, search)
+    return Response(
+        cases_csv(frame),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="case-menyimpang.csv"'
+        },
+    )
+
+
+@router.get("/datasets/{dataset_id}/evaluation", response_model=Evaluation)
+def get_evaluation(
+    dataset_id: str, parameters: Annotated[HeuristicParameters, Query()]
+):
+    """Mutu model Alpha, Heuristic default, dan Heuristic dengan `parameters`."""
+    dataset, default = _get_dataset(dataset_id), HeuristicParameters()
+    alpha = _quality(dataset, "Alpha Miner", "alpha", _mine_alpha(dataset))
+    heuristic = _quality(
+        dataset, "Heuristic Miner (default)", default, _mine_heuristic(dataset, default)
+    )
+    name = "Heuristic Miner (parameter di slider)"
+    if parameters == default:
+        note = f"Slider masih di nilai default. {heuristic.note or ''}".strip()
+        current = heuristic.model_copy(update={"name": name, "note": note})
+    else:
+        result = _mine_heuristic(dataset, parameters)
+        current = _quality(dataset, name, parameters, result)
+    return Evaluation(
+        models=[alpha, heuristic, current], conclusion=conclude(alpha, heuristic)
+    )
 
 
 @router.post(
@@ -151,10 +250,17 @@ def export_pdf(dataset_id: str, request: ExportRequest):
     now = datetime.now()
     filename = pdf_filename(dataset.filename, request.method, now)
     return Response(
-        build_pdf(dataset, result, image, now),
+        build_pdf(dataset, result, image, now, request.include_business_analysis),
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+def _deviating_cases(
+    dataset: StoredDataset, category: str | None, search: str
+) -> pd.DataFrame:
+    analysis = dataset.analysis
+    return deviating_cases(analysis.deviations, analysis.cases, category, search)
 
 
 def _mine_alpha(dataset: StoredDataset) -> MinerResult:
@@ -174,6 +280,17 @@ def _mine_heuristic(
     return result
 
 
+def _quality(
+    dataset: StoredDataset, name: str, model: object, result: MinerResult
+) -> ModelQuality:
+    key = (dataset.dataset_id, model)
+    quality = quality_cache.get(key)
+    if quality is None:
+        quality = evaluate_model(name, result.petri_net, dataset.log)
+        quality_cache.put(key, quality)
+    return quality
+
+
 def _get_dataset(dataset_id: str) -> StoredDataset:
     dataset = store.get(dataset_id)
     if dataset is None:
@@ -191,4 +308,5 @@ def _to_response(dataset: StoredDataset) -> dict:
         "mapping": asdict(dataset.log.mapping),
         "summary": dataset.log.summary(),
         "warnings": dataset.warnings,
+        "filter": dataset.filter and vars(dataset.filter),
     }

@@ -55,7 +55,7 @@ function transitionElement(transition: Transition): ElementDefinition {
   }
 }
 
-function shorten(name: string): string {
+export function shorten(name: string): string {
   return name.length > MAX_NAME_LENGTH ? `${name.slice(0, MAX_NAME_LENGTH - 1)}…` : name
 }
 
@@ -63,7 +63,7 @@ function shorten(name: string): string {
  * Node Cytoscape hanya punya satu gaya teks, jadi frekuensi yang lebih kecil
  * digambar sebagai latar SVG di bagian bawah node.
  */
-function frequencyImage(text: string): string {
+export function frequencyImage(text: string): string {
   return svgUrl(
     168,
     30,

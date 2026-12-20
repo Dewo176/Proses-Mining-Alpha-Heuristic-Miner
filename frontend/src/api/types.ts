@@ -2,6 +2,7 @@
  * Bentuk JSON yang dikirim backend. Sumbernya:
  * - backend/app/api/routes.py dan errors.py (dataset, error 422)
  * - backend/app/core/steps.py dan petri_net.py (langkah, petri net)
+ * - backend/app/analysis/ (analisis bisnis)
  * - backend/app/miners/alpha.py dan heuristic.py (stats, parameters)
  */
 
@@ -23,6 +24,27 @@ export interface Dataset {
   mapping: Record<ColumnRole, string>
   summary: DatasetSummary
   warnings: string[]
+  /** null untuk dataset asli, terisi untuk dataset hasil filter. */
+  filter: DatasetFilter | null
+}
+
+export interface DatasetFilter {
+  source_dataset_id: string
+  criteria: FilterCriteria
+  /** Satu teks per syarat, misalnya "user_type: RPA". */
+  description: string[]
+}
+
+export interface FilterCriteria {
+  start_date: string | null
+  end_date: string | null
+  values: Record<string, string[]>
+}
+
+export interface FilterOptions {
+  start_date: string
+  end_date: string
+  columns: { column: string; values: { value: string; cases: number }[] }[]
 }
 
 /** Body 422. Hanya upload yang menyertakan kolom dan mapping. */
@@ -171,3 +193,159 @@ export interface HeuristicResult extends MinerResultBase {
 }
 
 export type MinerResult = AlphaResult | HeuristicResult
+
+// ---------------------------------------------------------------------------
+// Analisis bisnis
+// ---------------------------------------------------------------------------
+
+/** `seconds` untuk grafik dan pengurutan, `text` untuk ditampilkan. */
+export interface Duration {
+  seconds: number
+  text: string
+}
+
+export interface Kpi {
+  num_cases: number
+  median_duration: Duration
+  p90_duration: Duration
+  main_variant_cases: number
+  main_variant_percentage: number
+  deviating_cases: number
+  deviating_percentage: number
+  value: { column: string; total: number; mean: number; cases_without_value: number } | null
+  insight: string
+  note: string | null
+}
+
+export interface Variant {
+  number: number
+  activities: string[]
+  cases: number
+  percentage: number
+  cumulative_percentage: number
+  median_duration: Duration
+}
+
+export interface Variants {
+  items: Variant[]
+  total: number
+  insight: string
+}
+
+export interface WaitingTransition {
+  source: string
+  target: string
+  count: number
+  median: Duration
+  p90: Duration
+  mean: Duration
+  share_of_time: number
+  frequent: boolean
+  heat: number
+}
+
+export interface Waiting {
+  activities: { name: string; events: number }[]
+  transitions: WaitingTransition[]
+  total: number
+  bottlenecks: { source: string; target: string; explanation: string }[]
+  insight: string
+  note: string
+}
+
+export interface Segment {
+  value: string
+  cases: number
+  percentage: number
+  median_duration: Duration
+  main_variant_percentage: number
+  mean_value: number | null
+}
+
+export interface SegmentColumn {
+  column: string
+  automation: boolean
+  segments: Segment[]
+  insight: string
+}
+
+export interface Segmentation {
+  columns: SegmentColumn[]
+  value_column: string | null
+  skipped: {
+    name: string
+    kind: 'numeric' | 'high_cardinality' | 'constant' | 'varying'
+    num_values: number
+    note: string
+  }[]
+  insight: string
+}
+
+export interface Trend {
+  months: { month: string; cases: number; median_duration: Duration | null }[]
+  insight: string
+  note: string
+}
+
+export type Risk = 'high' | 'medium' | 'unrated'
+
+export interface DeviationCategory {
+  id: string
+  label: string
+  kind: 'order' | 'skipped' | 'repeated' | 'extra' | 'other'
+  risk: Risk
+  explanation: string
+  cases: number
+  percentage: number
+  affected_value: number | null
+}
+
+export interface Deviations {
+  cases: number
+  percentage: number
+  affected_value: number | null
+  high_risk_cases: number
+  high_risk_value: number | null
+  value_column: string | null
+  categories: DeviationCategory[]
+  total_categories: number
+  insight: string
+  note: string
+}
+
+export interface BusinessReport {
+  kpi: Kpi
+  variants: Variants
+  waiting: Waiting
+  segmentation: Segmentation
+  trend: Trend
+  deviations: Deviations
+}
+
+/** Ukuran bernilai null bila tidak bisa dihitung; alasannya ada di `note`. */
+export interface ModelQuality {
+  name: string
+  fitness: number | null
+  fitting_cases: number | null
+  precision: number | null
+  sound: boolean | null
+  note: string | null
+}
+
+export interface Evaluation {
+  /** Alpha, Heuristic default, dan Heuristic dengan parameter slider. */
+  models: ModelQuality[]
+  conclusion: string
+}
+
+/** Satu halaman tabel case menyimpang; isinya sudah berupa teks siap tampil. */
+export interface CasePage {
+  columns: string[]
+  rows: string[][]
+  total: number
+}
+
+export interface CaseFilter {
+  category: string
+  search: string
+}

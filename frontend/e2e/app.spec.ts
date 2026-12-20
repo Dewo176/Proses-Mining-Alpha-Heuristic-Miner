@@ -200,7 +200,7 @@ test('alur demo: upload, Alpha Miner, lalu Heuristic Miner', async ({ page }) =>
   await page.reload()
   await expect(page.getByLabel('Ringkasan dataset')).toContainText('180.000 event')
   await page.getByRole('tab', { name: 'Analisis bisnis' }).click()
-  await expect(page.getByText('Segera hadir')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Ringkasan KPI' })).toBeVisible()
 
   expect(problems).toEqual([])
 })
@@ -211,6 +211,9 @@ async function exportPdf(page: Page, name: string, ...pages: string[]) {
   await expect(button).toBeEnabled()
   const download = page.waitForEvent('download')
   await button.click()
+  const dialog = page.getByRole('dialog', { name: 'Ekspor PDF' })
+  await expect(dialog.getByLabel('Sertakan ringkasan analisis bisnis')).not.toBeChecked()
+  await dialog.getByRole('button', { name: 'Buat PDF' }).click()
   await expect(page.getByRole('button', { name: 'Membuat PDF...' })).toBeDisabled()
   const file = await download
   const target = `test-results/${name}.pdf`
@@ -280,6 +283,7 @@ test('ekspor PDF untuk kedua metode', async ({ page }) => {
   // Server mati di tengah jalan
   await page.route('**/export/pdf', (route) => route.abort())
   await page.getByRole('button', { name: 'Ekspor PDF' }).click()
+  await page.getByRole('button', { name: 'Buat PDF' }).click()
   await expect(page.getByRole('alert')).toContainText('Ekspor PDF gagal')
   await expect(page.getByRole('alert')).toContainText('Tidak bisa terhubung ke server')
   await screenshot(page, '16-ekspor-gagal')

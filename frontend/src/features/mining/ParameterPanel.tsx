@@ -27,6 +27,21 @@ const LOOP_SLIDERS: SliderSpec[] = [
   { name: 'loop2_threshold', label: 'Loop panjang 2', hint: 'Dua aktivitas yang bergantian' },
 ]
 
+/** Nilai yang diubah pengguna, misalnya "Dependency minimal 0,80". */
+export function describeSettings(settings: Partial<HeuristicSettings>): string[] {
+  const changes = [...MAIN_SLIDERS, ...LOOP_SLIDERS]
+    .filter(({ name }) => settings[name] !== undefined)
+    .map(({ name, label }) => `${label} ${sliderText(name, settings[name]!)}`)
+  if (settings.all_tasks_connected !== undefined) {
+    changes.push(`Hubungkan semua aktivitas: ${settings.all_tasks_connected ? 'ya' : 'tidak'}`)
+  }
+  return changes
+}
+
+function sliderText(name: SliderSpec['name'], value: number): string {
+  return name === 'min_frequency_pct' ? `${formatDecimal(value, 1)}%` : formatDecimal(value, 2)
+}
+
 interface Props {
   /** Hanya nilai yang diubah pengguna; sisanya mengikuti default backend. */
   overrides: Partial<HeuristicSettings>
@@ -40,7 +55,7 @@ export function ParameterPanel({ overrides, onChange, used, numCases }: Props) {
   function slider({ name, label, hint }: SliderSpec) {
     const value = overrides[name] ?? used[name] ?? 0
     const isPercent = name === 'min_frequency_pct'
-    const text = isPercent ? `${formatDecimal(value, 1)}%` : formatDecimal(value, 2)
+    const text = sliderText(name, value)
     return (
       <div key={name}>
         <div className="flex justify-between gap-2 font-semibold">

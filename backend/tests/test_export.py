@@ -326,3 +326,43 @@ def test_malformed_json(client, dataset_id):
     )
     assert response.status_code == 422
     assert response.json()["errors"] == ["Isi request bukan JSON yang valid."]
+
+
+# --- Ringkasan analisis bisnis -----------------------------------------------------
+
+def export_business(client, dataset_id):
+    body = {
+        "method": "heuristic", "petri_net_image": png(), "include_business_analysis": True,
+    }
+    return client.post(f"/api/datasets/{dataset_id}/export/pdf", json=body)
+
+
+def test_business_section_is_optional(client, upload, export):
+    from tests.test_analysis import DEVIATING
+
+    dataset_id = upload(DEVIATING).json()["dataset_id"]
+    _, without = read_pdf(export(dataset_id))
+    assert "Ringkasananalisisbisnis" not in without
+
+    _, text = check_report(
+        client, dataset_id, "heuristic", export_business(client, dataset_id)
+    )
+    report = client.get(f"/api/datasets/{dataset_id}/analysis").json()
+    assert "Ringkasananalisisbisnis" in text
+    for sentence in (
+        report["kpi"]["insight"],
+        report["waiting"]["bottlenecks"][0]["explanation"],
+        "Dataset ini tidak punya kolom yang membedakan pekerjaan mesin dan manusia.",
+        report["deviations"]["insight"],
+        "Pembayaran sebelum keputusan klaim",
+        "Total claim_amount",
+    ):
+        assert squash(sentence) in text
+
+
+@needs_real_dataset
+def test_business_section_for_the_real_dataset(client, upload):
+    dataset_id = upload(REAL_DATASET.read_bytes()).json()["dataset_id"]
+    _, text = read_pdf(export_business(client, dataset_id))
+    for sentence in ("Mesin dan manusia (user_type)", "40,8 hari", "1.051.766"):
+        assert squash(sentence) in text

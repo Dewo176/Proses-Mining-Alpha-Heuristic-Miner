@@ -50,6 +50,13 @@ def build_event_log(df: pd.DataFrame, mapping: ColumnMapping) -> EventLog:
     return EventLog(df, mapping, traces, Counter(traces.values()).most_common())
 
 
+def select_cases(log: EventLog, case_ids: set[str]) -> EventLog:
+    """EventLog yang hanya berisi case terpilih."""
+    df = log.df[log.df[log.mapping.case_col].isin(case_ids)].reset_index(drop=True)
+    traces = {case: trace for case, trace in log.traces.items() if case in case_ids}
+    return EventLog(df, log.mapping, traces, Counter(traces.values()).most_common())
+
+
 def sort_events(df: pd.DataFrame, mapping: ColumnMapping) -> pd.DataFrame:
     """Urutkan per case (sesuai kemunculan di file) lalu per timestamp.
 

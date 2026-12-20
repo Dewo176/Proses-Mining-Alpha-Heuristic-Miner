@@ -29,6 +29,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from app.analysis.formatting import date_text
 from app.core.petri_net import PetriNet
 from app.core.steps import MinerResult, Step, TableBlock, integer
 from app.core.store import StoredDataset
@@ -45,28 +46,23 @@ from app.export.blocks import (
     NOTE,
     PORTRAIT_WIDTH,
     SANS,
+    SECTION,
     STEP_TITLE,
     data_table,
     formula,
     has_unsupported_characters,
     is_wide,
+    key_values,
     paragraph,
     render_block,
 )
+from app.export.business import business_section
 from app.miners.heuristic import HeuristicParameters, HeuristicResult
 
 METHOD_NAMES = {"alpha": "Alpha Miner", "heuristic": "Heuristic Miner"}
-MONTHS = (
-    "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus",
-    "September", "Oktober", "November", "Desember",
-)
 
 TITLE = ParagraphStyle("title", BODY, fontName=BOLD, fontSize=24, leading=32)
 SUBTITLE = ParagraphStyle("subtitle", BODY, fontSize=12, leading=18, textColor=MUTED)
-SECTION = ParagraphStyle(
-    "section", BODY, fontName=BOLD, fontSize=16, leading=22, spaceAfter=6
-)
-LABEL = ParagraphStyle("label", CELL, fontName=BOLD)
 WARNING = ParagraphStyle("warning", CELL, fontSize=9, leading=13, textColor="#461901")
 
 PROBLEM = colors.HexColor("#ea580c")  # sama dengan petriNetStyle.ts
@@ -92,6 +88,7 @@ def build_pdf(
     result: MinerResult,
     image: PilImage | None,
     created_at: datetime,
+    include_business: bool = False,
 ) -> bytes:
     """`image` hanya boleh None bila petri net memang tidak dibentuk."""
     method = METHOD_NAMES[result.algorithm]
@@ -110,9 +107,15 @@ def build_pdf(
 
     aliases = _alias_table(result.aliases)
     orientation, scale = _fit_picture(image, aliases) if image else ("portrait", 0)
+    business = (
+        [PageBreak(), *business_section(dataset.analysis.report)]
+        if include_business
+        else []
+    )
     story = [
         *_title_page(dataset, result, created_at),
         *_warnings(dataset, result),
+        *business,
         NextPageTemplate(orientation),
         PageBreak(),
         *_petri_net_page(result, image, scale, aliases),
@@ -185,28 +188,34 @@ def _title_page(
     method = METHOD_NAMES[result.algorithm]
     summary = dataset.log.summary()
     start, end = (
-        _date(datetime.fromisoformat(summary[key])) for key in ("start_date", "end_date")
+        date_text(datetime.fromisoformat(summary[key]))
+        for key in ("start_date", "end_date")
     )
     story = [
         paragraph("Laporan Process Mining", TITLE),
         paragraph(method, SUBTITLE),
         Spacer(0, 14),
-        *_key_values(
+        *key_values(
             "Ringkasan",
             [
                 ("Nama dataset", dataset.filename),
                 ("Metode", method),
-                ("Dibuat pada", f"{_date(created_at)}, {created_at:%H:%M}"),
+                ("Dibuat pada", f"{date_text(created_at)}, {created_at:%H:%M}"),
                 ("Jumlah event", integer(summary["num_events"])),
                 ("Jumlah case", integer(summary["num_cases"])),
                 ("Jumlah aktivitas", integer(summary["num_activities"])),
                 ("Jumlah varian", integer(summary["num_variants"])),
                 ("Rentang tanggal", start if start == end else f"{start} – {end}"),
+                *(
+                    [("Filter aktif", "; ".join(dataset.filter.description))]
+                    if dataset.filter
+                    else []
+                ),
             ],
         ),
     ]
     if isinstance(result, HeuristicResult):
-        story += _key_values(
+        story += key_values(
             "Parameter yang dipakai",
             _parameter_rows(result.parameters, summary["num_cases"]),
         )
@@ -221,25 +230,6 @@ def _title_page(
             Spacer(0, GAP),
         ]
     return story
-
-
-def _key_values(title: str, rows: list[tuple[str, str]]) -> list[Flowable]:
-    table = Table(
-        [[paragraph(name, LABEL), paragraph(value, CELL)] for name, value in rows],
-        colWidths=[62 * mm, PORTRAIT_WIDTH - 62 * mm],
-        splitInRow=1,
-        style=TableStyle(
-            [
-                ("LINEBELOW", (0, 0), (-1, -1), 0.5, LINE),
-                ("LINEABOVE", (0, 0), (-1, 0), 0.5, LINE),
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("LEFTPADDING", (0, 0), (-1, -1), 2),
-                ("TOPPADDING", (0, 0), (-1, -1), 3),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-            ]
-        ),
-    )
-    return [paragraph(title, SECTION), table, Spacer(0, 16)]
 
 
 def _parameter_rows(used: HeuristicParameters, num_cases: int) -> list[tuple[str, str]]:
@@ -261,10 +251,6 @@ def _parameter_rows(used: HeuristicParameters, num_cases: int) -> list[tuple[str
         ("Loop panjang 2", number(used.loop2_threshold)),
         ("Hubungkan semua aktivitas", "ya" if used.all_tasks_connected else "tidak"),
     ]
-
-
-def _date(date: datetime) -> str:
-    return f"{date.day} {MONTHS[date.month - 1]} {date.year}"
 
 
 def _warnings(dataset: StoredDataset, result: MinerResult) -> list[Flowable]:

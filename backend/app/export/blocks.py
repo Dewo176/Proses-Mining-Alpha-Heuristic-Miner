@@ -69,9 +69,13 @@ BODY = ParagraphStyle("body", fontName=SANS, fontSize=9.5, leading=14, textColor
 STEP_TITLE = ParagraphStyle(
     "step", BODY, fontName=BOLD, fontSize=13, leading=18, spaceBefore=16
 )
+SECTION = ParagraphStyle(
+    "section", BODY, fontName=BOLD, fontSize=16, leading=22, spaceAfter=6
+)
 CAPTION = ParagraphStyle("caption", BODY, fontName=BOLD, spaceAfter=4)
 NOTE = ParagraphStyle("note", BODY, fontSize=8.5, leading=12, textColor=MUTED)
 CELL = ParagraphStyle("cell", BODY, fontSize=8.5, leading=11.5)
+LABEL = ParagraphStyle("label", CELL, fontName=BOLD)
 _BOX = dict(
     leftIndent=7, rightIndent=7, borderPadding=6, borderWidth=0.5, borderColor=LINE,
     borderRadius=3, backColor=SOFT, spaceBefore=6, spaceAfter=6,
@@ -228,6 +232,27 @@ def _base_style() -> list[tuple]:
         ("TOPPADDING", (0, 0), (-1, -1), 3),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
     ]
+
+
+def key_values(
+    title: str, rows: list[tuple[str, str]], style: ParagraphStyle = SECTION
+) -> list[Flowable]:
+    table = Table(
+        [[paragraph(name, LABEL), paragraph(value, CELL)] for name, value in rows],
+        colWidths=[62 * mm, PORTRAIT_WIDTH - 62 * mm],
+        splitInRow=1,
+        style=TableStyle(
+            [
+                ("LINEBELOW", (0, 0), (-1, -1), 0.5, LINE),
+                ("LINEABOVE", (0, 0), (-1, 0), 0.5, LINE),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 2),
+                ("TOPPADDING", (0, 0), (-1, -1), 3),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]
+        ),
+    )
+    return [paragraph(title, style), table, Spacer(0, 16)]
 
 
 def data_table(block: TableBlock, width: float) -> Table:

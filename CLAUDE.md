@@ -21,8 +21,11 @@ laporan/slide), dijalankan lokal di laptop.
   dagre) untuk petri net. Folder `frontend/`.
 - PDF: ReportLab + font DejaVu di backend (`app/export/`). Gambar petri net
   berupa PNG dari Cytoscape yang dikirim frontend; TIDAK memakai Graphviz.
-- pm4py HANYA dipakai di tests untuk verifikasi hasil, BUKAN untuk
-  menjalankan algoritma di aplikasi.
+- pm4py TIDAK BOLEH dipakai untuk menemukan model. Di aplikasi ia hanya boleh
+  MENGUKUR model (fitness, precision, soundness), khusus di
+  `app/analysis/evaluation.py`, dan UI harus menulis "dihitung dengan pm4py".
+  Selain itu pm4py hanya dipakai di tests. Aturan ini dijaga oleh test.
+- Grafik memakai Recharts. Graf proses memakai Cytoscape seperti petri net.
 
 ## Aturan penting
 - Algoritma Alpha Miner dan Heuristic Miner DITULIS SENDIRI (pure Python),
@@ -84,6 +87,27 @@ jalankan `.venv\Scripts\python ..\frontend\src\test\fixtures\generate.py`.
   (`petriNetLayout.ts`) dan `PICTURE_AREAS` (`export/pdf.py`).
 - Semua teks masuk PDF lewat `paragraph()`, yang meng-escape `<` dan `&`.
 
+## Analisis bisnis
+- Semua dihitung di `app/analysis/` (pandas), sekali per dataset
+  (`StoredDataset.analysis`), dan dikirim sebagai JSON siap tampil. Kalimat
+  "Artinya bagi bisnis" juga dibuat di backend, supaya layar dan PDF sama.
+- Durasi dikirim sebagai `{seconds, text}`: `seconds` untuk grafik dan
+  pengurutan, `text` untuk dibaca. Pakai median dan P90, bukan hanya rata-rata.
+- Nama kolom atribut tidak di-hardcode. `cases.py` mengenali jenisnya:
+  `categorical` (maksimal 20 nilai), `numeric`, `high_cardinality`, `constant`,
+  `varying` (berubah di dalam satu case). Selain `categorical`, kolom tidak
+  dibandingkan per nilai dan alasannya ditampilkan ke pengguna.
+- Kolom otomasi dikenali dari nilainya (RPA, bot, sistem, ...). "Auto" sengaja
+  tidak termasuk, karena di asuransi artinya polis mobil.
+- Bottleneck hanya dipilih dari transisi yang terjadi di minimal 5% jumlah case.
+- Penyimpangan = beda dari varian utama: urutan terbalik, aktivitas dilewati,
+  jumlahnya berbeda, atau di luar alur. Label bisnis dan tingkat risiko hanya
+  untuk pasangan di `_KNOWN_ORDERS`; sisanya berlabel generik dan risikonya
+  "Belum dinilai".
+- Filter menghasilkan dataset turunan (`core/filtering.py`) dengan `dataset_id`
+  sendiri. Satu case selalu ikut utuh atau tidak sama sekali; rentang tanggal
+  dibandingkan dengan event pertamanya.
+
 ## Fakta dataset Insurance_claims_event_log.csv
 - 180.000 baris, 30.000 case, 6 aktivitas, tiap case tepat 6 event.
 - Kolom wajib: case_id, activity_name, timestamp
@@ -94,6 +118,9 @@ jalankan `.venv\Scripts\python ..\frontend\src\test\fixtures\generate.py`.
 - 15 varian; ±97,5% case mengikuti alur:
   FNOL → Assign Claim → Claim Decision → Set Reserve → Payment Sent → Close Claim.
   Sisanya hanya menukar dua aktivitas bersebelahan (noise).
+- Waktu tunggu FNOL → Assign Claim median 15 hari, transisi lain ±5 hari.
+- claimant_name, agent_name, dan adjuster_name hampir unik per case (±25.800
+  nilai), jadi tidak bisa dibandingkan per nilai.
 - Konsekuensi: Alpha Miner akan menganggap banyak pasangan sebagai
   paralel (||) karena noise ini, sedangkan Heuristic Miner bisa
   menyaringnya dengan threshold. Perbedaan ini sengaja ditonjolkan saat demo.
@@ -110,6 +137,8 @@ process-mining-app/
 │   │   ├── core/store.py      # penyimpanan dataset in-memory
 │   │   ├── core/steps.py      # format steps, blocks, highlight, warning
 │   │   ├── core/petri_net.py  # format place, transition, arc
+│   │   ├── core/filtering.py  # filter dataset per case
+│   │   ├── analysis/          # analisis bisnis dan mutu model
 │   │   ├── export/            # laporan PDF dan font
 │   │   └── miners/
 │   │       ├── alpha.py
@@ -120,5 +149,5 @@ process-mining-app/
 └── frontend/
     ├── src/api/               # client dan tipe JSON backend
     ├── src/components/        # petri net, langkah, peringatan, legenda
-    ├── src/features/          # halaman upload dan analisis
+    ├── src/features/          # upload, mining, analisis bisnis, filter
     └── e2e/                   # test Playwright

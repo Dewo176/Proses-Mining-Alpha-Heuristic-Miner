@@ -1,8 +1,14 @@
 import type {
   AlphaResult,
+  BusinessReport,
+  CaseFilter,
+  CasePage,
   ColumnRole,
   Dataset,
   ErrorBody,
+  Evaluation,
+  FilterCriteria,
+  FilterOptions,
   HeuristicResult,
   HeuristicSettings,
   MinerResult,
@@ -70,10 +76,66 @@ export function mineHeuristic(
   settings: Partial<HeuristicSettings>,
   signal?: AbortSignal,
 ): Promise<HeuristicResult> {
-  const query = new URLSearchParams(
+  return request(`/datasets/${datasetId}/mine/heuristic?${settingsQuery(settings)}`, { signal })
+}
+
+function settingsQuery(settings: Partial<HeuristicSettings>): URLSearchParams {
+  return new URLSearchParams(
     Object.entries(settings).map(([name, value]) => [name, String(value)]),
   )
-  return request(`/datasets/${datasetId}/mine/heuristic?${query}`, { signal })
+}
+
+export function getEvaluation(
+  datasetId: string,
+  settings: Partial<HeuristicSettings>,
+  signal?: AbortSignal,
+): Promise<Evaluation> {
+  return request(`/datasets/${datasetId}/evaluation?${settingsQuery(settings)}`, { signal })
+}
+
+export function getFilterOptions(
+  datasetId: string,
+  signal?: AbortSignal,
+): Promise<FilterOptions> {
+  return request(`/datasets/${datasetId}/filter-options`, { signal })
+}
+
+/** Membuat dataset turunan; dataset asalnya tidak berubah. */
+export function filterDataset(datasetId: string, criteria: FilterCriteria): Promise<Dataset> {
+  return request(`/datasets/${datasetId}/filter`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(criteria),
+  })
+}
+
+export function getAnalysis(datasetId: string, signal?: AbortSignal): Promise<BusinessReport> {
+  return request(`/datasets/${datasetId}/analysis`, { signal })
+}
+
+export function getDeviatingCases(
+  datasetId: string,
+  filter: CaseFilter,
+  offset: number,
+  limit: number,
+  signal?: AbortSignal,
+): Promise<CasePage> {
+  const query = caseQuery(filter)
+  query.set('offset', String(offset))
+  query.set('limit', String(limit))
+  return request(`/datasets/${datasetId}/analysis/cases?${query}`, { signal })
+}
+
+/** Semua case yang lolos filter, bukan hanya halaman yang sedang tampil. */
+export async function downloadCasesCsv(datasetId: string, filter: CaseFilter): Promise<Blob> {
+  const path = `/datasets/${datasetId}/analysis/cases.csv?${caseQuery(filter)}`
+  return (await send(path)).blob()
+}
+
+function caseQuery({ category, search }: CaseFilter): URLSearchParams {
+  return new URLSearchParams(
+    Object.entries({ category, search }).filter(([, value]) => value !== ''),
+  )
 }
 
 export interface PdfReport {
@@ -87,11 +149,17 @@ export async function exportPdf(
   method: MinerResult['algorithm'],
   settings: Partial<HeuristicSettings>,
   image: string | null,
+  includeBusiness: boolean,
 ): Promise<PdfReport> {
   const response = await send(`/datasets/${datasetId}/export/pdf`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ method, parameters: settings, petri_net_image: image }),
+    body: JSON.stringify({
+      method,
+      parameters: settings,
+      petri_net_image: image,
+      include_business_analysis: includeBusiness,
+    }),
   })
   const disposition = response.headers.get('Content-Disposition') ?? ''
   return {

@@ -31,7 +31,14 @@ export function App() {
 
   if (datasetId === null) return <UploadPage onReady={openDataset} />
   if (dataset.data) {
-    return <Workspace key={datasetId} dataset={dataset.data} onChangeDataset={closeDataset} />
+    // Tanpa `key`: tab dan slider tetap sama saat filter dipasang atau dihapus.
+    return (
+      <Workspace
+        dataset={dataset.data}
+        onOpenDataset={openDataset}
+        onChangeDataset={closeDataset}
+      />
+    )
   }
   return (
     <main className="mx-auto max-w-3xl px-4 py-10">

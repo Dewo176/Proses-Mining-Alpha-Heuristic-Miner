@@ -3,6 +3,9 @@
 /* Layar yang cukup tinggi untuk petri net yang menempel di atas. */
 @custom-variant tall (@media (min-height: 700px));
 
+/* Di bawah lebar ini tombol header hanya ikon, supaya header tetap satu baris. */
+@custom-variant max-wide (@media (max-width: 1535px));
+
 @theme {
   --font-sans: 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;

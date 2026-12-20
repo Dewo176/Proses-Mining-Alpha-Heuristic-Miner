@@ -1,16 +1,12 @@
-import cytoscape, { type Core } from 'cytoscape'
+import type { Core } from 'cytoscape'
 import { useEffect, useRef, useState } from 'react'
 import type { Highlight, MinerWarning, PetriNet } from '../api/types'
 import { downloadBlob } from '../lib/download'
 import { formatInteger } from '../lib/format'
+import { createGraph, fit, fitOnResize, layOut, ZoomButtons } from './graphView'
 import { PetriNetLegend } from './PetriNetLegend'
 import { toElements } from './petriNetElements'
-import { layoutSpacing } from './petriNetLayout'
 import { hideCollidingLabels, STYLE, structuralIds } from './petriNetStyle'
-
-const MAX_FIT_ZOOM = 1.25
-/** Ruang untuk tombol di atas dan legenda di bawah. */
-const FIT_MARGIN = { x: 28, top: 52, bottom: 40 }
 
 interface Props {
   net: PetriNet
@@ -28,15 +24,7 @@ export function PetriNetView({ net, highlight, warnings, exportName }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
   useEffect(() => {
-    const cy = cytoscape({
-      container: containerRef.current,
-      style: STYLE,
-      minZoom: 0.1,
-      maxZoom: 4,
-      // Roda mouse dipakai untuk menggulir halaman; zoom lewat tombol.
-      userZoomingEnabled: false,
-      boxSelectionEnabled: false,
-    })
+    const cy = createGraph(containerRef.current!, STYLE)
     cyRef.current = cy
     cy.on('tap', (event) => {
       const isTransition = event.target !== cy && event.target.is('.transition')
@@ -44,13 +32,9 @@ export function PetriNetView({ net, highlight, warnings, exportName }: Props) {
     })
     cy.on('mouseover', '.place, edge', (event) => event.target.addClass('hovered'))
     cy.on('mouseout', '.place, edge', (event) => event.target.removeClass('hovered'))
-    const observer = new ResizeObserver(() => {
-      cy.resize()
-      fit(cy)
-    })
-    observer.observe(containerRef.current!)
+    const stopFitting = fitOnResize(cy)
     return () => {
-      observer.disconnect()
+      stopFitting()
       cy.destroy()
       cyRef.current = null
     }
@@ -61,16 +45,7 @@ export function PetriNetView({ net, highlight, warnings, exportName }: Props) {
     if (!cy) return
     cy.elements().remove()
     cy.add(toElements(net))
-    cy.layout({
-      name: 'dagre',
-      rankDir: 'LR',
-      ...layoutSpacing(cy.elements().length),
-      // Arc panjang mengikuti jalur dagre, jadi tidak melintasi node lain.
-      useDagreEdgeControlPoints: true,
-      automaticDagreEdgeStyle: true,
-      fit: false,
-      animate: false,
-    } as cytoscape.LayoutOptions).run()
+    layOut(cy)
     hideCollidingLabels(cy)
     fit(cy)
   }, [net])
@@ -95,14 +70,6 @@ export function PetriNetView({ net, highlight, warnings, exportName }: Props) {
       })
     })
   }, [net, warnings])
-
-  function zoomBy(factor: number) {
-    const cy = cyRef.current
-    cy?.zoom({
-      level: cy.zoom() * factor,
-      renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 },
-    })
-  }
 
   function downloadPng() {
     const blob = cyRef.current?.png({ full: true, scale: 2, bg: '#ffffff', output: 'blob' })
@@ -134,15 +101,7 @@ export function PetriNetView({ net, highlight, warnings, exportName }: Props) {
         {size}
       </p>
       <div className="absolute top-2 left-2 flex gap-1.5 text-sm">
-        <button className="btn" onClick={() => zoomBy(1.25)} aria-label="Perbesar">
-          +
-        </button>
-        <button className="btn" onClick={() => zoomBy(0.8)} aria-label="Perkecil">
-          −
-        </button>
-        <button className="btn" onClick={() => cyRef.current && fit(cyRef.current)}>
-          Pas layar
-        </button>
+        <ZoomButtons graph={cyRef} />
         <button className="btn" onClick={downloadPng}>
           Unduh PNG
         </button>
@@ -155,21 +114,6 @@ export function PetriNetView({ net, highlight, warnings, exportName }: Props) {
 
 function idsOf({ places, transitions, arcs }: Highlight): string[] {
   return [...places, ...transitions, ...arcs]
-}
-
-function fit(cy: Core) {
-  if (cy.elements().empty()) return
-  const box = cy.elements().boundingBox()
-  const width = cy.width() - 2 * FIT_MARGIN.x
-  const height = cy.height() - FIT_MARGIN.top - FIT_MARGIN.bottom
-  const zoom = Math.max(cy.minZoom(), Math.min(width / box.w, height / box.h, MAX_FIT_ZOOM))
-  cy.viewport({
-    zoom,
-    pan: {
-      x: FIT_MARGIN.x + width / 2 - (zoom * (box.x1 + box.x2)) / 2,
-      y: FIT_MARGIN.top + height / 2 - (zoom * (box.y1 + box.y2)) / 2,
-    },
-  })
 }
 
 interface DetailProps {
