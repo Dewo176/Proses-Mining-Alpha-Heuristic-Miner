@@ -30,6 +30,7 @@ from app.core.steps import (
     MinerWarning,
     Step,
     TextBlock,
+    WarningKind,
     decimal,
     integer,
     limited,
@@ -107,6 +108,7 @@ class ArcDecision:
 class Notice:
     """Peringatan yang ditulis sebelum petri net, dan id elemennya, terbentuk."""
 
+    kind: WarningKind
     message: str
     activities: list[str] = field(default_factory=list)
     links: list[Link] = field(default_factory=list)
@@ -143,7 +145,7 @@ def build_dependency_graph(
                 "tidak lolos threshold dan ditambahkan hanya supaya semua aktivitas "
                 "terhubung, jadi buktinya di event log lemah."
             )
-            notices.append(Notice(message, links=forced))
+            notices.append(Notice("other", message, links=forced))
 
     links = [link for link, d in decisions.items() if d.status != REJECTED]
     connected = _reachable(starts, links) & _reachable(ends, _reverse(links))
@@ -162,7 +164,7 @@ def build_dependency_graph(
             "di jalur dari awal sampai akhir proses, sehingga perilakunya di petri "
             f"net tidak bisa dipercaya.{hint}"
         )
-        notices.append(Notice(message, activities=lost))
+        notices.append(Notice("structural", message, activities=lost))
 
     strongest = max(links, key=lambda link: decisions[link].frequency, default=None)
     rare = [
@@ -183,7 +185,7 @@ def build_dependency_graph(
             "tetap tinggi karena arah sebaliknya jauh lebih jarang lagi. Naikkan "
             "frekuensi minimal untuk menyaringnya."
         )
-        notices.append(Notice(message, links=[d.link for d in rare]))
+        notices.append(Notice("noise", message, links=[d.link for d in rare]))
 
     ranked = sorted(decisions.values(), key=lambda d: (-d.frequency, _link_key(d.link)))
     return DependencyGraph(
@@ -208,7 +210,7 @@ def _boundary(
         f"({integer(params.min_frequency)}). Dipakai yang paling sering: {best} "
         f"({names[best]}), {integer(counts[best])} case."
     )
-    notices.append(Notice(message, activities=[best]))
+    notices.append(Notice("other", message, activities=[best]))
     return {best}
 
 
@@ -350,7 +352,7 @@ def _add_missing_boundaries(
                 f"Dijadikan aktivitas {side} walau di bawah min_frequency: "
                 f"{_named(added, names)}. Tanpa ini aktivitasnya terputus dari model."
             )
-            notices.append(Notice(message, activities=added))
+            notices.append(Notice("other", message, activities=added))
 
 
 def _reachable(roots: Iterable[str], links: Iterable[Link]) -> set[str]:
@@ -460,7 +462,11 @@ def _gateway_notices(sides: list[Side], links: list[Link]) -> list[Notice]:
                 x for side, m in found for x in (side.activity, m.first, m.second)
             }
             notices.append(
-                Notice(f"{title}: {listing}. {explanation}", activities=ordered(mentioned))
+                Notice(
+                    "split_join",
+                    f"{title}: {listing}. {explanation}",
+                    activities=ordered(mentioned),
+                )
             )
     return notices
 
@@ -719,7 +725,7 @@ def mine_heuristic(
             "dipilih dengan benar."
         )
         step = Step(id="stopped", title="Perhitungan dihentikan", explanation=message)
-        return result([step], PetriNet(), [MinerWarning(message=message)])
+        return result([step], PetriNet(), [MinerWarning(message=message, kind="other")])
 
     graph = build_dependency_graph(facts, params, names)
     sides = {}
@@ -823,7 +829,11 @@ def _resolve(
     }
     related = {item for link in notice.links for item in elements[link]} - shared
     related |= {transition_id(a) for a in notice.activities}
-    return MinerWarning(message=notice.message, related=_to_highlight(related, net))
+    return MinerWarning(
+        message=notice.message,
+        kind=notice.kind,
+        related=_to_highlight(related, net),
+    )
 
 
 # --------------------------------------------------------------------------

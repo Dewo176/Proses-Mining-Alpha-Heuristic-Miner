@@ -62,6 +62,11 @@ def messages(result) -> list[str]:
     return [warning.message for warning in result.warnings]
 
 
+def kinds(result) -> dict[str, str]:
+    """Judul peringatan, yaitu teks sebelum titik dua, dan jenisnya."""
+    return {w.message.split(":")[0]: w.kind for w in result.warnings}
+
+
 def selection(result) -> dict[tuple[str, str], list]:
     """Baris tabel seleksi arc, dengan kunci nama asli aktivitas."""
     rows = {}
@@ -255,6 +260,7 @@ def test_rejection_reasons():
     assert (frequency, value, status) == (3, "0,750", "ditolak")
     assert "dependency_threshold" in reason and "min_frequency (21)" in reason
     assert any("Aktivitas terputus:" in w and "(x)" in w for w in messages(rejected))
+    assert kinds(rejected)["Aktivitas terputus"] == "structural"
 
     # a → c (dependency 30/31) kalah jauh dari a → b dan b → c.
     variants = log(abc=1000, ac=30)
@@ -269,7 +275,7 @@ def test_all_tasks_connected_forces_best_arcs():
     rows = selection(result)
     for link in (("a", "x"), ("x", "c")):
         assert rows[link][2] == "dipaksa (all-tasks-connected)"
-    assert any("dipaksa" in w for w in messages(result))
+    assert kinds(result)["Arc dipaksa masuk oleh all-tasks-connected"] == "other"
     assert result.stats["arcs_accepted"] == 2
     assert result.stats["arcs_forced"] == 2
 
@@ -283,7 +289,8 @@ def test_isolated_short_loop_is_connected():
 
 def test_rare_start_activity_is_connected_to_source():
     result = mine(log(abc=1000, xabc=3))
-    assert any("Dijadikan aktivitas awal" in w for w in messages(result))
+    title = "Dijadikan aktivitas awal walau di bawah min_frequency"
+    assert kinds(result)[title] == "other"
     assert not any("Aktivitas terputus:" in w for w in messages(result))
 
 
@@ -433,6 +440,10 @@ def test_real_dataset_one_percent_still_admits_noise(real_log):
 @needs_real_dataset
 def test_real_dataset_marks_every_noise_arc(real_log):
     result = mine(real_log.variants, min_frequency_pct=0)
+    assert kinds(result) == {
+        "Kemungkinan noise lolos seleksi": "noise",
+        "Dinilai AND padahal berurutan": "split_join",
+    }
     (noise,) = [w for w in result.warnings if "noise" in w.message]
     assert (
         "b → d (371 kali), d → f (359 kali), c → e (358 kali), a → c (192 kali)."

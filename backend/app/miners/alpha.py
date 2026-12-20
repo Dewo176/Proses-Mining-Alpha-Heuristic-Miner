@@ -22,6 +22,7 @@ from app.core.steps import (
     Step,
     TableBlock,
     TextBlock,
+    WarningKind,
     integer,
     limited,
     percent,
@@ -230,7 +231,7 @@ def mine_alpha(variants: list[tuple[Trace, int]]) -> MinerResult:
             f"Alpha Miner dihentikan sebelum selesai. {stop_reason} "
             "Petri net tidak dibentuk, karena hasil setengah jadi akan menyesatkan."
         )
-        warnings = [MinerWarning(message=message)]
+        warnings = [MinerWarning(message=message, kind="other")]
         steps.append(
             Step(id="stopped", title="Perhitungan dihentikan", explanation=message)
         )
@@ -609,9 +610,9 @@ def _diagnostics_step(
     """Cari bagian model yang tidak bisa dipercaya beserta penyebabnya."""
     warnings: list[MinerWarning] = []
 
-    def warn(message: str, transitions: Iterable[str]) -> None:
+    def warn(kind: WarningKind, message: str, transitions: Iterable[str]) -> None:
         related = Highlight(transitions=sorted(set(transitions), key=alias_key))
-        warnings.append(MinerWarning(message=message, related=related))
+        warnings.append(MinerWarning(message=message, kind=kind, related=related))
 
     blocks: list = []
     highlighted: set[str] = set()
@@ -622,6 +623,7 @@ def _diagnostics_step(
     no_output = [t for t in net.transitions if t.id not in sources]
     if no_input:
         warn(
+            "structural",
             f"Transition tanpa place input: {_names(no_input)}. Menurut model, "
             "aktivitas ini boleh terjadi kapan saja dan berapa kali saja, sehingga "
             "urutannya tidak bisa dipercaya.",
@@ -629,6 +631,7 @@ def _diagnostics_step(
         )
     if no_output:
         warn(
+            "structural",
             f"Transition tanpa place output: {_names(no_output)}. Menurut model, "
             "selesainya aktivitas ini tidak memengaruhi langkah berikutnya.",
             [t.id for t in no_output],
@@ -649,6 +652,7 @@ def _diagnostics_step(
         highlighted |= {transition_id(a) for a in self_loops}
         listing = ", ".join(self_loops)
         warn(
+            "other",
             f"Self-loop terdeteksi pada {listing}: aktivitas ini pernah terjadi dua "
             "kali berturut-turut. Alpha Miner tidak bisa memodelkan self-loop, "
             "sehingga aktivitas ini tidak terhubung ke place mana pun di Y_L.",
@@ -670,6 +674,7 @@ def _diagnostics_step(
         listing = ", ".join(limited(format_trace((a, b, a)) for (a, b), _ in loops))
         highlighted |= {transition_id(x) for pair, _ in loops for x in pair}
         warn(
+            "other",
             f"Loop panjang 2 terdeteksi: {listing}. Alpha Miner keliru menganggap "
             "kedua aktivitas itu paralel (||), padahal sebenarnya berulang "
             "bergantian.",
@@ -691,6 +696,7 @@ def _diagnostics_step(
             if pairs:
                 groups.append(f"{', '.join(limited(pairs))} ({reason})")
         warn(
+            "noise",
             f"Kemungkinan noise: {'; '.join(groups)}. Pasangan ini dianggap paralel "
             "karena Alpha Miner tidak melihat frekuensi: segelintir case dengan "
             "urutan tertukar sudah cukup untuk menghapus hubungan → dan place-nya "

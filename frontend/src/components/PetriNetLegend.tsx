@@ -13,7 +13,7 @@ const ITEMS: [string, ReactNode][] = [
   ],
   ['Place akhir', <circle key="sink" cx="10" cy="10" r="6.5" strokeWidth="3.5" />],
   [
-    'Elemen bermasalah',
+    'Masalah struktural',
     <rect
       key="problem"
       x="3"

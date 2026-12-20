@@ -81,8 +81,14 @@ class Step(_Strict):
     highlight: Highlight = Field(default_factory=Highlight)
 
 
+# structural: model rusak di bagian itu (tidak terhubung ke alur proses).
+# Hanya jenis ini yang ditandai otomatis di petri net.
+WarningKind = Literal["structural", "noise", "split_join", "other"]
+
+
 class MinerWarning(_Strict):
     message: str
+    kind: WarningKind
     # Elemen petri net yang disebut di pesan; kosong bila tidak ada.
     related: Highlight = Field(default_factory=Highlight)
 

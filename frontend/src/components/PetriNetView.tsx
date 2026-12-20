@@ -143,7 +143,7 @@ interface Props {
   net: PetriNet
   /** Elemen yang ditonjolkan; sisanya diredupkan. Kosong berarti tampil normal. */
   highlight?: Highlight
-  /** Elemen yang disebut di sini digambar dengan garis putus-putus oranye. */
+  /** Elemen pada peringatan struktural digambar dengan garis putus-putus oranye. */
   warnings: MinerWarning[]
   /** Nama file PNG, tanpa ekstensi. */
   exportName: string
@@ -215,7 +215,8 @@ export function PetriNetView({ net, highlight, warnings, exportName }: Props) {
   }, [net, highlight])
 
   useEffect(() => {
-    const ids = new Set(warnings.flatMap((warning) => idsOf(warning.related)))
+    const structural = warnings.filter((warning) => warning.kind === 'structural')
+    const ids = new Set(structural.flatMap((warning) => idsOf(warning.related)))
     cyRef.current?.batch(() => {
       cyRef.current!.elements().forEach((element) => {
         element.toggleClass('problem', ids.has(element.id()))

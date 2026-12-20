@@ -39,6 +39,10 @@ def messages(result: MinerResult) -> list[str]:
     return [warning.message for warning in result.warnings]
 
 
+def kinds(result: MinerResult) -> list[str]:
+    return [warning.kind for warning in result.warnings]
+
+
 def related_to(result: MinerResult, text: str) -> Highlight:
     return next(w.related for w in result.warnings if text in w.message)
 
@@ -213,6 +217,15 @@ def test_noise_can_have_both_reasons():
     assert noise_rows(result)[0][-1] == f"{alpha.LOPSIDED}; {alpha.BOTH_RARE}"
 
 
+def test_loops_are_not_structural_by_themselves():
+    by_title = {
+        w.message.split(" terdeteksi")[0]: w.kind
+        for variants in (SELF_LOOP, SHORT_LOOP)
+        for w in mine_alpha(variants).warnings
+    }
+    assert by_title["Self-loop"] == by_title["Loop panjang 2"] == "other"
+
+
 def test_rare_self_loop_is_not_reported_as_noise_pair():
     result = mine_alpha([(tuple("abc"), 999), (tuple("abbc"), 1)])
     assert noise_rows(result) == []
@@ -230,6 +243,7 @@ def test_safety_limits_stop_with_warning(variants, message):
     assert len(result.warnings) == 1
     (text,) = messages(result)
     assert "dihentikan" in text and message in text
+    assert kinds(result) == ["other"]
     assert result.steps[-1].id == "stopped"
     assert result.petri_net.places == []
     assert result.stats["stopped_early"] is True
@@ -369,6 +383,7 @@ def test_real_dataset_matches_pm4py(real_log):
 def test_real_dataset_reports_noise(real_log):
     result = mine_alpha(real_log.variants)
     assert result.aliases["a"] == "First Notification of Loss (FNOL)"
+    assert kinds(result) == ["structural", "structural", "noise"]
     assert related_to(result, "tanpa place input") == Highlight(transitions=["t_e"])
     assert related_to(result, "tanpa place output") == Highlight(transitions=["t_b"])
     assert related_to(result, "noise").transitions == ["t_b", "t_c", "t_d", "t_e", "t_f"]

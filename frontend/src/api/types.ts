@@ -109,6 +109,8 @@ export interface PetriNet {
 
 export interface MinerWarning {
   message: string
+  /** Hanya `structural` yang ditandai otomatis di petri net. */
+  kind: 'structural' | 'noise' | 'split_join' | 'other'
   /** Elemen petri net yang disebut di pesan; kosong bila tidak ada. */
   related: Highlight
 }

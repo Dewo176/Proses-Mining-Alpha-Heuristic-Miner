@@ -83,7 +83,8 @@ test('alur demo: upload, Alpha Miner, lalu Heuristic Miner', async ({ page }) =>
   const noInput = warnings.getByRole('button', { name: 'Transition tanpa place input' })
   await noInput.click()
   expect(await idsOf(page, '.highlighted')).toEqual(['t_e'])
-  expect(await idsOf(page, '.problem')).toContain('t_e')
+  // Peringatan noise juga menyebut b sampai f, tetapi tidak memberi tanda oranye.
+  expect((await idsOf(page, '.problem')).sort()).toEqual(['t_b', 't_e'])
   await screenshotBothSizes(page, '04-alpha-peringatan-tanpa-input')
   await noInput.click()
   expect(await idsOf(page, '.highlighted')).not.toEqual(['t_e'])
@@ -153,6 +154,7 @@ test('alur demo: upload, Alpha Miner, lalu Heuristic Miner', async ({ page }) =>
   await expect
     .poll(() => onGraph(page, (cy) => cy.edges().length))
     .toBeGreaterThan(12)
+  expect(await idsOf(page, '.problem')).toEqual([])
   await screenshotBothSizes(page, '09-heuristic-frekuensi-0')
   const noise = warnings.getByRole('button', { name: 'Kemungkinan noise' })
   await noise.click()
@@ -166,7 +168,7 @@ test('alur demo: upload, Alpha Miner, lalu Heuristic Miner', async ({ page }) =>
 
   // Legenda bisa diciutkan
   const legend = page.getByLabel('Legenda')
-  await expect(legend).toContainText('bermasalah')
+  await expect(legend).toContainText('Masalah struktural')
   await legend.getByRole('button', { name: 'Ciutkan' }).click()
   await expect(legend.getByRole('listitem')).toHaveCount(0)
 
