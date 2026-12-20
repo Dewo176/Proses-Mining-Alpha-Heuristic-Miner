@@ -7,8 +7,10 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app.core.eventlog import build_event_log
+from app.core.steps import MinerResult
 from app.core.store import StoredDataset, store
 from app.core.validation import DatasetValidationError, load_and_validate
+from app.miners.alpha import mine_alpha
 
 router = APIRouter(prefix="/api")
 
@@ -81,13 +83,25 @@ def upload_dataset(
 
 @router.get("/datasets/{dataset_id}/summary", response_model=DatasetResponse)
 def get_summary(dataset_id: str):
+    return _to_response(_get_dataset(dataset_id))
+
+
+@router.get("/datasets/{dataset_id}/mine/alpha", response_model=MinerResult)
+def get_alpha(dataset_id: str):
+    dataset = _get_dataset(dataset_id)
+    if "alpha" not in dataset.mining_cache:
+        dataset.mining_cache["alpha"] = mine_alpha(dataset.log.variants)
+    return dataset.mining_cache["alpha"]
+
+
+def _get_dataset(dataset_id: str) -> StoredDataset:
     dataset = store.get(dataset_id)
     if dataset is None:
         raise HTTPException(
             status_code=404,
             detail="Dataset tidak ditemukan. Silakan upload ulang file event log.",
         )
-    return _to_response(dataset)
+    return dataset
 
 
 def _to_response(dataset: StoredDataset) -> dict:

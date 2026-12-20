@@ -1,9 +1,10 @@
 """Penyimpanan dataset di memori. Isinya hilang saat server dimatikan."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import uuid4
 
 from app.core.eventlog import EventLog
+from app.core.steps import MinerResult
 
 
 @dataclass(frozen=True)
@@ -12,6 +13,8 @@ class StoredDataset:
     filename: str
     log: EventLog
     warnings: list[str]
+    # Hasil miner yang sudah dihitung; aman karena isi dataset tidak berubah.
+    mining_cache: dict[str, MinerResult] = field(default_factory=dict)
 
 
 class DatasetStore:
