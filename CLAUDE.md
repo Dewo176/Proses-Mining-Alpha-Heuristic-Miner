@@ -124,6 +124,20 @@ jalankan `.venv\Scripts\python ..\frontend\src\test\fixtures\generate.py`.
   bila `requirements.txt` berubah, dan pertahankan tanda `python_version`.
 - File `.ps1` hanya boleh berisi ASCII, karena PowerShell 5.1 salah membaca UTF-8.
 
+## Aturan desain ulang
+- Kerjakan hanya di branch `desain-ulang`; jangan ubah `main`. Versi aman
+  ada di tag `v1.0-demo`.
+- Jangan ubah logika algoritma atau format JSON yang ada, kecuali menambah
+  field baru.
+- Semua test lama harus tetap lulus. Selector Playwright boleh diperbarui,
+  tetapi skenario test tidak boleh dihapus.
+- Semua aset (font, ikon, library) dibundel lokal, tanpa CDN.
+- Semua animasi menghormati `prefers-reduced-motion`.
+- Kontras teks minimal WCAG AA. Tema terang adalah default, karena demo
+  memakai proyektor.
+- Setiap tahap: jalankan semua test, simpan screenshot Playwright di
+  `frontend/test-results/desain/<tahap>/`, lalu commit.
+
 ## Fakta dataset Insurance_claims_event_log.csv
 - 180.000 baris, 30.000 case, 6 aktivitas, tiap case tepat 6 event.
 - Kolom wajib: case_id, activity_name, timestamp
