@@ -364,3 +364,50 @@ export interface CaseFilter {
   category: string
   search: string
 }
+
+/** Token-based replay satu varian (`app/analysis/replay.py`). */
+export interface ReplayTotals {
+  produced: number
+  consumed: number
+  missing: number
+  remaining: number
+}
+
+export interface ReplayEvent {
+  kind: 'start' | 'fire' | 'skip' | 'end'
+  transition: string | null
+  silent: boolean
+  activity: string | null
+  /** Id place; satu entri per token. */
+  consumed: string[]
+  produced: string[]
+  /** Token yang dipaksa muncul sebelum transition dijalankan. */
+  missing: string[]
+  /** Token yang tertinggal di akhir; hanya pada kejadian "end". */
+  remaining: string[]
+  /** p, c, m, r setelah kejadian ini. */
+  totals: ReplayTotals
+  explanation: string
+}
+
+export interface VariantOption {
+  /** 0 = varian tersering. */
+  index: number
+  activities: string[]
+  cases: number
+  percentage: number
+}
+
+export interface ReplayResult {
+  algorithm: 'alpha' | 'heuristic'
+  variant: VariantOption
+  /** Pilihan dropdown, paling banyak 100. */
+  variants: VariantOption[]
+  total_variants: number
+  events: ReplayEvent[]
+  totals: ReplayTotals
+  fitness: number
+  /** Tidak ada token dipaksa maupun tertinggal. */
+  fits: boolean
+  conclusion: string
+}

@@ -5,7 +5,6 @@ import { ApiError, exportPdf, mineAlpha, mineHeuristic } from '../../api/client'
 import type { Dataset, HeuristicSettings, MinerResult } from '../../api/types'
 import { ErrorPanel } from '../../components/ErrorPanel'
 import { renderForPdf } from '../../components/petriNetExport'
-import { PetriNetView } from '../../components/PetriNetView'
 import { StepViewer } from '../../components/StepViewer'
 import { Button } from '../../components/ui/button'
 import { toast } from '../../components/ui/toaster'
@@ -15,6 +14,7 @@ import { useDebouncedValue } from '../../lib/useDebouncedValue'
 import { EvaluationCard } from '../business/EvaluationCard'
 import { DatasetDetails } from '../dataset/DatasetDetails'
 import { FilterDialog } from '../filter/FilterDialog'
+import { NetWithReplay } from '../replay/NetWithReplay'
 import { Breadcrumb } from '../shell/Breadcrumb'
 import { type Section } from '../shell/sections'
 import { Sidebar } from '../shell/Sidebar'
@@ -174,14 +174,15 @@ export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
             {/* Menempel di atas supaya sorotan tetap terlihat saat membaca langkah. */}
             <div
               ref={netRef}
-              className={`z-10 h-[55vh] min-h-80 bg-background ${showAll ? '' : 'tall:sticky tall:top-0'}`}
+              className={`z-10 bg-background lg:h-[max(55vh,27rem)] ${showAll ? '' : 'tall:lg:sticky tall:lg:top-0'}`}
             >
-              <PetriNetView
-                net={result.petri_net}
+              <NetWithReplay
+                datasetId={id}
                 method={method}
+                settings={settings}
+                result={result}
+                stale={query.isPlaceholderData}
                 highlight={warning?.related ?? stepHighlight}
-                warnings={result.warnings}
-                exportName={`petri-net-${method}`}
               />
             </div>
             <StepViewer

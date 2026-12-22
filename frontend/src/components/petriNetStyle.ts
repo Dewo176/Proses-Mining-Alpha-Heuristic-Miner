@@ -17,6 +17,9 @@ export interface GraphPalette {
   accent: string
   accentSoft: string
   problem: string
+  /** Transition yang siap jalan saat simulasi token. */
+  ready: string
+  readySoft: string
 }
 
 /** Palet tetap untuk gambar PDF dan PNG: selalu terang, apa pun tema layarnya. */
@@ -28,6 +31,8 @@ export const LIGHT_PALETTE: GraphPalette = {
   accent: '#4f46e5',
   accentSoft: '#eef2ff',
   problem: '#ea580c',
+  ready: '#059669',
+  readySoft: '#ecfdf5',
 }
 
 export const INK = LIGHT_PALETTE.ink
@@ -44,6 +49,8 @@ export function themePalette(method?: 'alpha' | 'heuristic'): GraphPalette {
     accent: readToken(method ?? 'accent'),
     accentSoft: readToken(method ? `${method}-soft` : 'accent-soft'),
     problem: readToken('problem'),
+    ready: readToken('success'),
+    readySoft: readToken('success-soft'),
   }
 }
 
@@ -177,6 +184,14 @@ export function graphStyle(p: GraphPalette) {
       },
     },
     { selector: 'node:selected', style: { 'border-color': p.accent, 'border-width': 6 } },
+    // Simulasi token: transition yang siap jalan menyala hijau, dan token awal
+    // bawaan disembunyikan karena tokennya digambar oleh animasi.
+    {
+      selector: 'node.replay-ready',
+      style: { 'border-color': p.ready, 'border-width': 6, 'background-color': p.readySoft },
+    },
+    { selector: '.silent.replay-ready', style: { 'background-color': p.ready } },
+    { selector: '.source.replay-active', style: { 'background-image-opacity': 0 } },
   ] as unknown as Extract<StylesheetJson, unknown[]>
 }
 

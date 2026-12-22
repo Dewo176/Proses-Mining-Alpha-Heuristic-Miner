@@ -100,3 +100,5 @@ store = DatasetStore()
 # Dibatasi karena slider di frontend menghasilkan banyak kombinasi parameter.
 heuristic_cache = ResultCache(max_entries=20)
 quality_cache = ResultCache(max_entries=100)
+# Satu hasil per varian; pengguna biasanya hanya membuka beberapa varian.
+replay_cache = ResultCache(max_entries=200)

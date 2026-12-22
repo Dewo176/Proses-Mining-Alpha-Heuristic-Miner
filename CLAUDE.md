@@ -25,6 +25,12 @@ laporan/slide), dijalankan lokal di laptop.
   MENGUKUR model (fitness, precision, soundness), khusus di
   `app/analysis/evaluation.py`, dan UI harus menulis "dihitung dengan pm4py".
   Selain itu pm4py hanya dipakai di tests. Aturan ini dijaga oleh test.
+- Token-based replay untuk animasi "Simulasi token" ditulis sendiri di
+  `app/analysis/replay.py` (tanpa pm4py). Test membandingkannya dengan pm4py:
+  p, c, m, r dan fitness per varian harus sama untuk Alpha dan Heuristic
+  default. τ dicari dengan BFS berbatas kedalaman; pada parameter Heuristic
+  yang sangat longgar, varian tidak fit yang langka bisa berbeda sedikit dari
+  heuristik pm4py (dicatat di test).
 - Grafik memakai Recharts. Graf proses memakai Cytoscape seperti petri net.
 
 ## Aturan penting
@@ -86,6 +92,15 @@ jalankan `.venv\Scripts\python ..\frontend\src\test\fixtures\generate.py`.
 - Ukuran ruang gambar ditulis di dua tempat dan harus sama: `PDF_AREAS`
   (`petriNetLayout.ts`) dan `PICTURE_AREAS` (`export/pdf.py`).
 - Semua teks masuk PDF lewat `paragraph()`, yang meng-escape `<` dan `&`.
+
+## Simulasi token
+- `GET /api/datasets/{id}/replay/{alpha|heuristic}?variant_index=` (0 = varian
+  tersering; parameter Heuristic sama dengan endpoint mining), hasilnya di-cache.
+- Backend mengirim kejadian (`start`, `fire`, `skip`, `end`) dengan token yang
+  diambil, ditaruh, dipaksa, dan tertinggal. Frontend (`src/features/replay/`)
+  memecahnya menjadi fase animasi di `timeline.ts` (fungsi murni, diuji Vitest)
+  dan menggambar token di kanvas di atas Cytoscape (`TokenOverlay.tsx`).
+- Selama simulasi berjalan, sorotan langkah perhitungan dimatikan.
 
 ## Analisis bisnis
 - Semua dihitung di `app/analysis/` (pandas), sekali per dataset
@@ -197,6 +212,6 @@ process-mining-app/
     ├── src/components/        # petri net, langkah, peringatan, legenda
     ├── src/components/ui/     # tombol, badge, tooltip, skeleton, toast, empty state
     ├── src/lib/               # format angka, tema, nama aplikasi, glosarium
-    ├── src/features/          # upload, mining, analisis bisnis, filter, recovery,
+    ├── src/features/          # upload, mining, analisis bisnis, filter, recovery, replay,
     │                          # shell (sidebar, top bar), dataset
     └── e2e/                   # test Playwright

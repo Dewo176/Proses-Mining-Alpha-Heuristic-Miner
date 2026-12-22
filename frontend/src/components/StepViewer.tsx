@@ -32,7 +32,7 @@ export function StepViewer({
     <section
       ref={sectionRef}
       aria-label="Langkah perhitungan"
-      className="card tall:min-h-[calc(45vh-1rem)] tall:scroll-mt-[calc(55vh+1rem)]"
+      className="card tall:min-h-[calc(45vh-1rem)] tall:scroll-mt-[calc(max(55vh,27rem)+1rem)]"
     >
       <header className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
         <h2 className="text-lg font-semibold">Langkah perhitungan</h2>

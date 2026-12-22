@@ -33,6 +33,11 @@ dan restart otomatis akan menghapusnya.
 4. **Bengkel (XOR, AND, loop)**: pilih Heuristic Miner, lalu bandingkan dengan Alpha Miner.
 5. **Klaim asuransi**: Alpha Miner terganggu noise, Heuristic Miner tidak. Lanjutkan ke
    ekspor PDF dan halaman Analisis bisnis.
+6. **Simulasi token** (panel di samping petri net): putar varian utama di Alpha. Dua
+   token oranye tertinggal di o_L karena b dan e terputus, jadi fitness 0,875. Ganti
+   ke Heuristic: varian yang sama cocok penuh (1,000). Pilih Varian 2 untuk melihat
+   token merah "dipaksa". Fitness Alpha 0,875 sama dengan kolom fitness di Perbandingan
+   model, karena di setiap varian Alpha menyisakan dua token yang sama.
 
 Isi setiap file dijelaskan di [demo_data/README.md](demo_data/README.md).
 

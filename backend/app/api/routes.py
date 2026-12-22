@@ -8,7 +8,7 @@ import pandas as pd
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.analysis.deviations import CasePage, case_page, cases_csv, deviating_cases
 from app.analysis.evaluation import (
@@ -17,6 +17,7 @@ from app.analysis.evaluation import (
     conclude,
     evaluate_model,
 )
+from app.analysis.replay import ReplayError, ReplayResult, replay
 from app.analysis.report import BusinessReport
 from app.core.eventlog import build_event_log
 from app.core.filtering import (
@@ -31,6 +32,7 @@ from app.core.store import (
     StoredDataset,
     heuristic_cache,
     quality_cache,
+    replay_cache,
     store,
 )
 from app.core.validation import DatasetValidationError, load_and_validate
@@ -243,6 +245,37 @@ def get_heuristic(
     dataset_id: str, parameters: Annotated[HeuristicParameters, Query()]
 ):
     return _mine_heuristic(_get_dataset(dataset_id), parameters)
+
+
+class ReplayQuery(HeuristicParameters):
+    """Parameter Heuristic sama dengan endpoint mining, ditambah nomor varian."""
+
+    variant_index: int = Field(0, ge=0)  # 0 = varian tersering
+
+
+@router.get("/datasets/{dataset_id}/replay/{method}", response_model=ReplayResult)
+def get_replay(
+    dataset_id: str,
+    method: Literal["alpha", "heuristic"],
+    query: Annotated[ReplayQuery, Query()],
+):
+    """Token-based replay satu varian, langkah demi langkah, untuk animasi."""
+    dataset = _get_dataset(dataset_id)
+    index = query.variant_index
+    if method == "alpha":
+        model, result = "alpha", _mine_alpha(dataset)
+    else:
+        model = HeuristicParameters(**query.model_dump(exclude={"variant_index"}))
+        result = _mine_heuristic(dataset, model)
+    key = (dataset.dataset_id, model, index)
+    cached = replay_cache.get(key)
+    if cached is None:
+        try:
+            cached = replay(method, result.petri_net, dataset.log.variants, index)
+        except ReplayError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        replay_cache.put(key, cached)
+    return cached
 
 
 @router.get("/datasets/{dataset_id}/analysis", response_model=BusinessReport)

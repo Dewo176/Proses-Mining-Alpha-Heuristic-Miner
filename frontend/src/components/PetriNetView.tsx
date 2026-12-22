@@ -1,7 +1,9 @@
 import type { Core } from 'cytoscape'
 import { Download, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Highlight, MinerWarning, PetriNet } from '../api/types'
+import { TokenOverlay } from '../features/replay/TokenOverlay'
+import type { Timeline } from '../features/replay/timeline'
 import { downloadBlob } from '../lib/download'
 import { formatInteger } from '../lib/format'
 import { readToken, useTheme } from '../lib/theme'
@@ -22,9 +24,19 @@ interface Props {
   method?: 'alpha' | 'heuristic'
   /** Nama file PNG, tanpa ekstensi. */
   exportName: string
+  /** Simulasi token yang sedang berjalan; null bila tidak ada. */
+  replay?: ReplayView | null
 }
 
-export function PetriNetView({ net, method, highlight, warnings, exportName }: Props) {
+export interface ReplayView {
+  timeline: Timeline
+  time: { current: number }
+  /** Transition yang sedang menyala hijau. */
+  glow: string | null
+  reducedMotion: boolean
+}
+
+export function PetriNetView({ net, method, highlight, warnings, exportName, replay }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const cyRef = useRef<Core | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -97,6 +109,21 @@ export function PetriNetView({ net, method, highlight, warnings, exportName }: P
     })
   }, [net, warnings])
 
+  const active = Boolean(replay)
+  const glow = replay?.glow ?? null
+  useEffect(() => {
+    const cy = cyRef.current
+    if (!cy) return
+    cy.batch(() => {
+      cy.nodes('.source').toggleClass('replay-active', active)
+      cy.nodes().forEach((node) => {
+        node.toggleClass('replay-ready', node.id() === glow)
+      })
+    })
+  }, [net, active, glow])
+
+  const getGraph = useCallback(() => cyRef.current, [])
+
   function downloadPng() {
     const blob = cyRef.current?.png({ full: true, scale: 2, bg: readToken('surface'), output: 'blob' })
     if (blob) downloadBlob(blob, `${exportName}.png`)
@@ -118,6 +145,14 @@ export function PetriNetView({ net, method, highlight, warnings, exportName }: P
         data-testid="petri-net"
         className="h-full w-full"
       />
+      {replay && (
+        <TokenOverlay
+          getGraph={getGraph}
+          timeline={replay.timeline}
+          time={replay.time}
+          reducedMotion={replay.reducedMotion}
+        />
+      )}
       {net.places.length === 0 && (
         <div className="absolute inset-0 grid place-items-center">
           <EmptyState

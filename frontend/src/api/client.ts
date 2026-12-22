@@ -13,6 +13,7 @@ import type {
   HeuristicResult,
   HeuristicSettings,
   MinerResult,
+  ReplayResult,
   Sample,
 } from './types'
 
@@ -106,6 +107,19 @@ export function getEvaluation(
   signal?: AbortSignal,
 ): Promise<Evaluation> {
   return request(`/datasets/${datasetId}/evaluation?${settingsQuery(settings)}`, { signal })
+}
+
+/** Token-based replay satu varian. Parameter Heuristic sama dengan endpoint mining. */
+export function getReplay(
+  datasetId: string,
+  method: 'alpha' | 'heuristic',
+  settings: Partial<HeuristicSettings>,
+  variantIndex: number,
+  signal?: AbortSignal,
+): Promise<ReplayResult> {
+  const query = settingsQuery(method === 'heuristic' ? settings : {})
+  query.set('variant_index', String(variantIndex))
+  return request(`/datasets/${datasetId}/replay/${method}?${query}`, { signal })
 }
 
 export function getFilterOptions(

@@ -17,6 +17,12 @@ export const GLOSSARY = {
   relativeToBest: 'Arc hanya dipertahankan bila dependency-nya dekat dengan arc terbaik aktivitas itu.',
   place: 'Place (lingkaran) menampung token: tanda bahwa langkah berikutnya boleh dimulai.',
   transition: 'Transition (kotak) adalah satu aktivitas di proses.',
+  tokenReplay:
+    'Token-based replay: setiap case dijalankan di petri net sambil menghitung token yang dibuat, diambil, dipaksa, dan tertinggal.',
+  produced: 'Produced (p): jumlah token yang dibuat, termasuk token awal di place awal.',
+  consumed: 'Consumed (c): jumlah token yang diambil, termasuk token terakhir di place akhir.',
+  missing: 'Missing (m): token yang terpaksa dibuat karena place input kosong; tanda model tidak mengizinkan langkah itu.',
+  remaining: 'Remaining (r): token yang tertinggal di akhir case; tanda ada langkah yang ditunggu model tetapi tidak terjadi.',
 } as const
 
 export type GlossaryKey = keyof typeof GLOSSARY
