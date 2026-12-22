@@ -1,11 +1,20 @@
 import { useState, type ReactNode } from 'react'
 import type { MinerWarning, PetriNet } from '../api/types'
+import type { GlossaryKey } from '../lib/glossary'
 import { structuralIds } from './petriNetStyle'
+import { Term } from './Term'
+
+/** Istilah yang diberi penjelasan saat ditunjuk. */
+const TERMS: Record<string, GlossaryKey> = {
+  Place: 'place',
+  Transition: 'transition',
+  'Silent transition (τ)': 'tau',
+}
 
 const SHAPES: Record<string, ReactNode> = {
-  Place: <circle cx="10" cy="10" r="7" />,
-  Transition: <rect x="3" y="3" width="14" height="14" />,
-  'Silent transition (τ)': <rect x="8" y="2" width="4" height="16" fill="currentColor" />,
+  Place: <circle cx="10" cy="10" r="7" strokeWidth="2" />,
+  Transition: <rect x="3" y="3" width="14" height="14" rx="3" />,
+  'Silent transition (τ)': <rect x="8" y="2" width="4" height="16" rx="1" fill="currentColor" />,
   'Token awal': (
     <>
       <circle cx="10" cy="10" r="7" />
@@ -47,10 +56,10 @@ export function PetriNetLegend({ net, warnings }: Props) {
   return (
     <aside
       aria-label="Legenda"
-      className="absolute right-2 bottom-1.5 flex items-center gap-3 rounded-md border border-line bg-surface/90 px-2 py-0.5 text-sm"
+      className="absolute right-3 bottom-3 flex items-center gap-3 rounded-lg border border-line bg-surface/95 px-3 py-1 text-sm"
     >
       {open && (
-        <ul className="flex flex-wrap gap-x-3">
+        <ul className="flex flex-wrap gap-x-4">
           {names.map((name) => (
             <li key={name} className="flex items-center gap-1">
               <svg
@@ -63,7 +72,7 @@ export function PetriNetLegend({ net, warnings }: Props) {
               >
                 {SHAPES[name]}
               </svg>
-              {name}
+              {TERMS[name] ? <Term name={TERMS[name]}>{name}</Term> : name}
             </li>
           ))}
         </ul>

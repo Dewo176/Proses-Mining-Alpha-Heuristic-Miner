@@ -2,7 +2,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import type { Trend } from '../../api/types'
 import { durationUnit, formatInteger, formatMonth } from '../../lib/format'
 import { AnalysisCard } from './AnalysisCard'
-import { CHART, TICK, tooltip } from './chart'
+import { tooltip, useChartColors } from './chart'
 
 type Month = Trend['months'][number]
 
@@ -39,25 +39,26 @@ interface ChartProps {
 }
 
 function MonthChart({ title, months, valueOf }: ChartProps) {
+  const chart = useChartColors()
   return (
     <div>
       <h3 className="mb-2 font-semibold">{title}</h3>
       <ResponsiveContainer width="100%" height={230}>
         <LineChart data={months} margin={{ top: 8, right: 24 }}>
-          <CartesianGrid vertical={false} stroke={CHART.grid} />
+          <CartesianGrid vertical={false} stroke={chart.grid} />
           <XAxis
             dataKey="month"
-            tick={TICK}
+            tick={chart.tick}
             tickFormatter={formatMonth}
             minTickGap={28}
-            axisLine={{ stroke: CHART.axis }}
+            axisLine={{ stroke: chart.axis }}
             tickLine={false}
           />
           {/* Mulai dari nol, supaya perubahan kecil tidak tampak dramatis. */}
           <YAxis
             domain={[0, 'auto']}
             width={56}
-            tick={TICK}
+            tick={chart.tick}
             tickFormatter={(value) => formatInteger(value)}
             allowDecimals={false}
             axisLine={false}
@@ -66,9 +67,9 @@ function MonthChart({ title, months, valueOf }: ChartProps) {
           <Tooltip content={<MonthTooltip />} />
           <Line
             dataKey={valueOf}
-            stroke={CHART.mark}
+            stroke={chart.mark}
             strokeWidth={2}
-            dot={months.length <= 12 ? { r: 4, fill: CHART.mark, strokeWidth: 0 } : false}
+            dot={months.length <= 12 ? { r: 4, fill: chart.mark, strokeWidth: 0 } : false}
             activeDot={{ r: 5 }}
             isAnimationActive={false}
           />

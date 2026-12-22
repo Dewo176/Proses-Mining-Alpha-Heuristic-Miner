@@ -2,137 +2,186 @@
 import cytoscape, { type Core, type EdgeSingular, type StylesheetJson } from 'cytoscape'
 import dagre from 'cytoscape-dagre'
 import type { MinerWarning } from '../api/types'
-import { TOKEN_IMAGE } from './petriNetElements'
+import { readToken } from '../lib/theme'
+import { tokenImage } from './petriNetElements'
 import { collidingLabels, type Box } from './petriNetLayout'
 
 cytoscape.use(dagre)
 
-export const INK = '#0f172a'
-const ACCENT = '#1d4ed8'
-const ACCENT_SOFT = '#dbeafe'
-const PROBLEM = '#ea580c'
+/** Warna graf. Kanvas tidak mengerti CSS variable, jadi nilainya dibaca dari token. */
+export interface GraphPalette {
+  ink: string
+  muted: string
+  surface: string
+  edge: string
+  accent: string
+  accentSoft: string
+  problem: string
+}
+
+/** Palet tetap untuk gambar PDF dan PNG: selalu terang, apa pun tema layarnya. */
+export const LIGHT_PALETTE: GraphPalette = {
+  ink: '#0f172a',
+  muted: '#475569',
+  surface: '#ffffff',
+  edge: '#475569',
+  accent: '#4f46e5',
+  accentSoft: '#eef2ff',
+  problem: '#ea580c',
+}
+
+export const INK = LIGHT_PALETTE.ink
+export const FONT = 'Inter, Segoe UI, sans-serif'
 export const EDGE_LABEL = { fontSize: 20, height: 26, offsetY: -22 }
 
-export const STYLE = [
-  {
-    selector: 'node',
-    style: {
-      'font-family': 'Segoe UI, sans-serif',
-      color: INK,
-      'border-color': INK,
-      'border-width': 2,
-      'background-color': '#ffffff',
+/** Palet dari tema yang sedang aktif. Sorotan memakai warna metodenya. */
+export function themePalette(method?: 'alpha' | 'heuristic'): GraphPalette {
+  return {
+    ink: readToken('ink'),
+    muted: readToken('muted'),
+    surface: readToken('surface'),
+    edge: readToken('muted'),
+    accent: readToken(method ?? 'accent'),
+    accentSoft: readToken(method ? `${method}-soft` : 'accent-soft'),
+    problem: readToken('problem'),
+  }
+}
+
+export function graphStyle(p: GraphPalette) {
+  return [
+    {
+      selector: 'node',
+      style: {
+        'font-family': FONT,
+        color: p.ink,
+        'border-color': p.ink,
+        'border-width': 2,
+        'background-color': p.surface,
+      },
     },
-  },
-  {
-    selector: '.place',
-    style: {
-      shape: 'ellipse',
-      width: 48,
-      height: 48,
-      'font-size': 19,
-      'text-valign': 'bottom',
-      'text-margin-y': 6,
-      'text-outline-color': '#ffffff',
-      'text-outline-width': 3,
+    {
+      selector: '.place',
+      style: {
+        shape: 'ellipse',
+        width: 48,
+        height: 48,
+        // Garis place lebih tegas daripada kotak transition.
+        'border-width': 3,
+        'font-size': 19,
+        'text-valign': 'bottom',
+        'text-margin-y': 6,
+        'text-outline-color': p.surface,
+        'text-outline-width': 3,
+      },
     },
-  },
-  {
-    // Label place lain hanya tampil bila disorot atau ditunjuk mouse.
-    selector: '.source, .sink, .place.highlighted, .place.hovered',
-    style: { label: 'data(label)' },
-  },
-  {
-    selector: '.source',
-    style: { 'background-image': TOKEN_IMAGE, 'background-fit': 'contain' },
-  },
-  {
-    selector: '.sink',
-    // Label di kanan, karena arc bisa datang dari atas dan bawah.
-    style: {
-      'border-width': 7,
-      'text-halign': 'right',
-      'text-valign': 'center',
-      'text-margin-x': 6,
-      'text-margin-y': 0,
+    {
+      // Label place lain hanya tampil bila disorot atau ditunjuk mouse.
+      selector: '.source, .sink, .place.highlighted, .place.hovered',
+      style: { label: 'data(label)' },
     },
-  },
-  {
-    selector: '.transition',
-    style: {
-      shape: 'rectangle',
-      width: 168,
-      height: 172,
-      label: 'data(label)',
-      'font-size': 24,
-      'font-weight': 600,
-      'text-wrap': 'wrap',
-      'text-max-width': '158px',
-      'text-valign': 'center',
-      'text-margin-y': -14,
-      'background-image': 'data(frequencyImage)',
-      'background-fit': 'none',
-      'background-width': '168px',
-      'background-height': '30px',
-      'background-position-y': '100%',
+    {
+      selector: '.source',
+      style: { 'background-image': tokenImage(p.ink), 'background-fit': 'contain' },
     },
-  },
-  {
-    selector: '.silent',
-    style: { shape: 'rectangle', width: 12, height: 56, 'background-color': INK },
-  },
-  {
-    selector: 'edge',
-    style: {
-      width: 'data(width)',
-      'line-color': '#334155',
-      'target-arrow-color': '#334155',
-      'target-arrow-shape': 'triangle',
-      'arrow-scale': 1,
-      'curve-style': 'bezier',
-      label: 'data(label)',
-      color: INK,
-      'font-family': 'Segoe UI, sans-serif',
-      'font-size': EDGE_LABEL.fontSize,
-      'font-weight': 600,
-      // Garis tepi putih, bukan latar, supaya label tidak memotong panah.
-      'text-outline-color': '#ffffff',
-      'text-outline-width': 3,
-      'text-margin-y': EDGE_LABEL.offsetY,
+    {
+      selector: '.sink',
+      // Label di kanan, karena arc bisa datang dari atas dan bawah.
+      style: {
+        'border-width': 7,
+        'text-halign': 'right',
+        'text-valign': 'center',
+        'text-margin-x': 6,
+        'text-margin-y': 0,
+      },
     },
-  },
-  { selector: '.label-hidden', style: { 'text-opacity': 0 } },
-  { selector: '.hovered', style: { 'text-opacity': 1, 'z-index': 10 } },
-  { selector: '.dimmed', style: { opacity: 0.22 } },
-  {
-    selector: 'node.highlighted',
-    style: { 'border-color': ACCENT, 'border-width': 5, 'background-color': ACCENT_SOFT },
-  },
-  { selector: '.silent.highlighted', style: { 'background-color': ACCENT } },
-  {
-    selector: 'edge.highlighted',
-    style: { 'line-color': ACCENT, 'target-arrow-color': ACCENT },
-  },
-  {
-    selector: 'node.problem',
-    style: {
-      'border-color': PROBLEM,
-      'border-width': 5,
-      'border-style': 'dashed',
-      'border-dash-pattern': [14, 8],
+    {
+      selector: '.transition',
+      style: {
+        shape: 'round-rectangle',
+        'corner-radius': 16,
+        width: 168,
+        height: 172,
+        label: 'data(label)',
+        'font-size': 24,
+        'font-weight': 600,
+        'text-wrap': 'wrap',
+        'text-max-width': '158px',
+        'text-valign': 'center',
+        'text-margin-y': -14,
+        'background-image': 'data(frequencyImage)',
+        'background-fit': 'none',
+        'background-width': '168px',
+        'background-height': '30px',
+        'background-position-y': '100%',
+        'background-clip': 'none',
+      },
     },
-  },
-  {
-    selector: 'edge.problem',
-    style: {
-      'line-color': PROBLEM,
-      'target-arrow-color': PROBLEM,
-      'line-style': 'dashed',
-      'line-dash-pattern': [10, 6],
+    {
+      selector: '.silent',
+      style: {
+        shape: 'round-rectangle',
+        'corner-radius': 3,
+        width: 12,
+        height: 56,
+        'background-color': p.ink,
+      },
     },
-  },
-  { selector: 'node:selected', style: { 'border-color': ACCENT, 'border-width': 6 } },
-] as unknown as Extract<StylesheetJson, unknown[]>
+    {
+      selector: 'edge',
+      style: {
+        width: 'data(width)',
+        'line-color': p.edge,
+        'target-arrow-color': p.edge,
+        'target-arrow-shape': 'triangle',
+        'arrow-scale': 1,
+        'curve-style': 'bezier',
+        label: 'data(label)',
+        color: p.ink,
+        'font-family': FONT,
+        'font-size': EDGE_LABEL.fontSize,
+        'font-weight': 600,
+        // Garis tepi selatar latar, supaya label tidak memotong panah.
+        'text-outline-color': p.surface,
+        'text-outline-width': 3,
+        'text-margin-y': EDGE_LABEL.offsetY,
+      },
+    },
+    { selector: '.label-hidden', style: { 'text-opacity': 0 } },
+    { selector: '.hovered', style: { 'text-opacity': 1, 'z-index': 10 } },
+    { selector: '.dimmed', style: { opacity: 0.22 } },
+    {
+      selector: 'node.highlighted',
+      style: { 'border-color': p.accent, 'border-width': 5, 'background-color': p.accentSoft },
+    },
+    { selector: '.silent.highlighted', style: { 'background-color': p.accent } },
+    {
+      selector: 'edge.highlighted',
+      style: { 'line-color': p.accent, 'target-arrow-color': p.accent },
+    },
+    {
+      selector: 'node.problem',
+      style: {
+        'border-color': p.problem,
+        'border-width': 5,
+        'border-style': 'dashed',
+        'border-dash-pattern': [14, 8],
+      },
+    },
+    {
+      selector: 'edge.problem',
+      style: {
+        'line-color': p.problem,
+        'target-arrow-color': p.problem,
+        'line-style': 'dashed',
+        'line-dash-pattern': [10, 6],
+      },
+    },
+    { selector: 'node:selected', style: { 'border-color': p.accent, 'border-width': 6 } },
+  ] as unknown as Extract<StylesheetJson, unknown[]>
+}
+
+/** Gaya terang, untuk gambar PDF. */
+export const STYLE = graphStyle(LIGHT_PALETTE)
 
 /** Id elemen yang diberi garis putus-putus oranye. */
 export function structuralIds(warnings: MinerWarning[]): Set<string> {

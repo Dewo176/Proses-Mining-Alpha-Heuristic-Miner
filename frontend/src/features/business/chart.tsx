@@ -1,15 +1,29 @@
 /** Ukuran, warna, dan tooltip yang sama untuk semua grafik Recharts. */
+import { readToken, useTheme } from '../../lib/theme'
 
-export const CHART = {
-  mark: '#1d4ed8',
-  markSoft: '#7c9ff0',
-  grid: '#e2e8f0',
-  axis: '#94a3b8',
-  text: '#475569',
-  ink: '#0f172a',
+export interface ChartColors {
+  /** Satu seri memakai satu warna: indigo utama. */
+  mark: string
+  markSoft: string
+  grid: string
+  axis: string
+  text: string
+  ink: string
 }
 
-export const TICK = { fill: CHART.text, fontSize: 14 }
+/** Warna grafik dari token tema; ikut berubah saat tema diganti. */
+export function useChartColors(): ChartColors & { tick: { fill: string; fontSize: number } } {
+  useTheme()
+  const colors = {
+    mark: readToken('accent'),
+    markSoft: readToken('accent-soft'),
+    grid: readToken('line'),
+    axis: readToken('line-strong'),
+    text: readToken('muted'),
+    ink: readToken('ink'),
+  }
+  return { ...colors, tick: { fill: colors.text, fontSize: 14 } }
+}
 
 /** Tinggi grafik batang horizontal dengan jarak antarbatang yang tetap. */
 export function barChartHeight(bars: number): number {
@@ -28,10 +42,12 @@ export function tooltip<Row>(render: (row: Row) => { title: string; lines: strin
     if (!active || !row) return null
     const { title, lines } = render(row)
     return (
-      <div className="card px-3 py-2 text-sm shadow-lg">
+      <div className="rounded-lg border border-line bg-surface px-3 py-2 text-sm shadow-lg">
         <p className="font-semibold">{title}</p>
         {lines.map((line) => (
-          <p key={line}>{line}</p>
+          <p key={line} className="text-muted">
+            {line}
+          </p>
         ))}
       </div>
     )

@@ -3,7 +3,7 @@ import { Bar, BarChart, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } 
 import type { Segment, SegmentColumn, Segmentation } from '../../api/types'
 import { durationUnit, formatDecimal, formatInteger, formatPercent } from '../../lib/format'
 import { AnalysisCard } from './AnalysisCard'
-import { barChartHeight, CHART, TICK, tooltip } from './chart'
+import { barChartHeight, tooltip, useChartColors } from './chart'
 
 const SegmentTooltip = tooltip<Segment>((segment) => ({
   title: segment.value,
@@ -98,6 +98,7 @@ interface DetailProps {
 }
 
 function SegmentDetail({ column, valueColumn }: DetailProps) {
+  const chart = useChartColors()
   const [metricIndex, setMetricIndex] = useState(0)
   const { segments } = column
   const metrics = metricsOf(segments, valueColumn)
@@ -127,14 +128,14 @@ function SegmentDetail({ column, valueColumn }: DetailProps) {
               dataKey="value"
               width={130}
               interval={0}
-              tick={TICK}
-              axisLine={{ stroke: CHART.axis }}
+              tick={chart.tick}
+              axisLine={{ stroke: chart.axis }}
               tickLine={false}
             />
-            <Tooltip content={<SegmentTooltip />} cursor={{ fill: CHART.grid, opacity: 0.5 }} />
+            <Tooltip content={<SegmentTooltip />} cursor={{ fill: chart.grid, opacity: 0.5 }} />
             <Bar
               dataKey={metric.valueOf}
-              fill={CHART.mark}
+              fill={chart.mark}
               maxBarSize={22}
               radius={[0, 4, 4, 0]}
               isAnimationActive={false}
@@ -142,7 +143,7 @@ function SegmentDetail({ column, valueColumn }: DetailProps) {
               <LabelList
                 position="right"
                 formatter={(value) => metric.format(Number(value))}
-                fill={CHART.ink}
+                fill={chart.ink}
                 fontSize={14}
               />
             </Bar>

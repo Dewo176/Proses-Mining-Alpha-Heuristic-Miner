@@ -10,7 +10,7 @@ export function BlockRenderer({ block }: { block: Block }) {
       return <Sets block={block} />
     case 'text':
       return (
-        <p className="w-fit max-w-[110ch] rounded-md border border-line bg-subtle px-3 py-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
+        <p className="w-fit max-w-[110ch] rounded-lg border border-line bg-subtle px-4 py-3 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
           {block.content}
         </p>
       )
@@ -43,11 +43,11 @@ function Table({ block }: { block: TableBlock }) {
 
   return (
     <figure>
-      <figcaption className="mb-1.5 font-semibold">{caption}</figcaption>
-      <div className="w-fit max-w-full overflow-x-auto rounded-md border border-line">
-        <table className="border-collapse">
+      <figcaption className="mb-2 text-sm font-semibold">{caption}</figcaption>
+      <div className="w-fit max-w-full overflow-x-auto rounded-lg border border-line">
+        <table className="border-collapse text-sm">
           <thead>
-            <tr className="bg-subtle">
+            <tr className="bg-subtle text-muted">
               {block.columns.map((column, index) => (
                 <th
                   key={index}
@@ -61,12 +61,15 @@ function Table({ block }: { block: TableBlock }) {
           </thead>
           <tbody>
             {block.rows.map((row, rowIndex) => (
-              <tr key={rowIndex} className="border-b border-line last:border-b-0">
+              <tr
+                key={rowIndex}
+                className={`border-b border-line last:border-b-0 ${isMatrix ? '' : 'even:bg-zebra hover:bg-subtle'}`}
+              >
                 {row.map((cell, index) => {
                   const content = typeof cell === 'number' ? formatNumber(cell) : cell
                   if (isMatrix && index === 0) {
                     return (
-                      <th key={index} scope="row" className="bg-subtle px-3 py-1.5">
+                      <th key={index} scope="row" className="bg-subtle px-3 py-1.5 text-muted">
                         {content}
                       </th>
                     )
@@ -88,7 +91,7 @@ function Table({ block }: { block: TableBlock }) {
         </table>
       </div>
       {truncated && (
-        <p role="note" className="mt-1.5 text-muted">
+        <p role="note" className="mt-2 text-sm text-muted">
           Tabel dipotong: ditampilkan {formatInteger(Number(truncated[2]))} dari{' '}
           {formatInteger(Number(truncated[3]))} baris.
         </p>
@@ -99,10 +102,10 @@ function Table({ block }: { block: TableBlock }) {
 
 function Sets({ block }: { block: SetsBlock }) {
   return (
-    <dl className="space-y-1.5 font-mono">
+    <dl className="space-y-2 rounded-lg border border-line bg-subtle px-4 py-3 font-mono text-sm">
       {block.items.map(({ label, value }) => (
         <div key={label} className="flex gap-2">
-          <dt className="font-semibold whitespace-nowrap">{label} =</dt>
+          <dt className="font-semibold whitespace-nowrap text-accent-ink">{label} =</dt>
           <dd className="[overflow-wrap:anywhere]">
             {value.length ? `{ ${value.join(', ')} }` : '∅'}
           </dd>

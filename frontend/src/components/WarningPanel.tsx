@@ -1,3 +1,4 @@
+import { AlertTriangle } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Highlight } from '../api/types'
 
@@ -62,9 +63,10 @@ function Panel({
   return (
     <section
       aria-label={title}
-      className="rounded-xl border border-warning-line bg-warning-soft text-warning-ink"
+      className="rounded-xl border border-warning-line bg-warning-soft text-sm text-warning-ink"
     >
-      <div className="flex items-center gap-3 px-4 py-1">
+      <div className="flex items-center gap-3 px-4 py-2">
+        <AlertTriangle aria-hidden className="size-4 shrink-0" />
         <span className="shrink-0 font-semibold">
           {title} ({warnings.length})
         </span>
@@ -90,7 +92,7 @@ function Panel({
         </button>
       </div>
       {open && (
-        <ul ref={listRef} className="list-disc space-y-1 pr-4 pb-2 pl-9 leading-snug">
+        <ul ref={listRef} className="list-disc space-y-1.5 pr-4 pb-3 pl-12 leading-snug">
           {warnings.map((warning) => (
             <li key={warning.message}>{content(warning, warning.message, '')}</li>
           ))}

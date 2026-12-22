@@ -1,6 +1,8 @@
 /** Bagian tampilan graf yang sama untuk petri net dan graf proses. */
 import cytoscape, { type Core, type StylesheetJson } from 'cytoscape'
+import { Maximize, Minus, Plus } from 'lucide-react'
 import type { RefObject } from 'react'
+import { Button } from './ui/button'
 import { countCrossings, layoutSpacing } from './petriNetLayout'
 
 const MAX_FIT_ZOOM = 1.25
@@ -95,15 +97,16 @@ function zoomBy(cy: Core | null, factor: number) {
 export function ZoomButtons({ graph }: { graph: RefObject<Core | null> }) {
   return (
     <>
-      <button className="btn" onClick={() => zoomBy(graph.current, 1.25)} aria-label="Perbesar">
-        +
-      </button>
-      <button className="btn" onClick={() => zoomBy(graph.current, 0.8)} aria-label="Perkecil">
-        −
-      </button>
-      <button className="btn" onClick={() => graph.current && fit(graph.current)}>
+      <Button size="sm" className="w-8 px-0" onClick={() => zoomBy(graph.current, 1.25)} aria-label="Perbesar">
+        <Plus aria-hidden />
+      </Button>
+      <Button size="sm" className="w-8 px-0" onClick={() => zoomBy(graph.current, 0.8)} aria-label="Perkecil">
+        <Minus aria-hidden />
+      </Button>
+      <Button size="sm" onClick={() => graph.current && fit(graph.current)}>
+        <Maximize aria-hidden />
         Pas layar
-      </button>
+      </Button>
     </>
   )
 }

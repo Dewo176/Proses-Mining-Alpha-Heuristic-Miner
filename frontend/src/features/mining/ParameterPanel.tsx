@@ -1,10 +1,14 @@
 import type { HeuristicParameters, HeuristicSettings } from '../../api/types'
+import { Term } from '../../components/Term'
+import { Button } from '../../components/ui/button'
+import type { GlossaryKey } from '../../lib/glossary'
 import { formatDecimal, formatInteger } from '../../lib/format'
 
 interface SliderSpec {
   name: Exclude<keyof HeuristicSettings, 'all_tasks_connected'>
   label: string
   hint: string
+  term?: GlossaryKey
 }
 
 const MAIN_SLIDERS: SliderSpec[] = [
@@ -12,14 +16,21 @@ const MAIN_SLIDERS: SliderSpec[] = [
     name: 'dependency_threshold',
     label: 'Dependency minimal',
     hint: 'Makin tinggi, makin sedikit arc',
+    term: 'dependency',
   },
-  { name: 'min_frequency_pct', label: 'Frekuensi minimal', hint: '' },
+  { name: 'min_frequency_pct', label: 'Frekuensi minimal', hint: '', term: 'frequency' },
   {
     name: 'relative_to_best',
     label: 'Selisih dari arc terbaik',
     hint: 'Makin kecil, makin ketat',
+    term: 'relativeToBest',
   },
-  { name: 'and_threshold', label: 'Batas AND', hint: 'Di bawah ini, cabang dianggap XOR' },
+  {
+    name: 'and_threshold',
+    label: 'Batas AND',
+    hint: 'Di bawah ini, cabang dianggap XOR',
+    term: 'andThreshold',
+  },
 ]
 
 const LOOP_SLIDERS: SliderSpec[] = [
@@ -52,15 +63,18 @@ interface Props {
 }
 
 export function ParameterPanel({ overrides, onChange, used, numCases }: Props) {
-  function slider({ name, label, hint }: SliderSpec) {
+  function slider({ name, label, hint, term }: SliderSpec) {
     const value = overrides[name] ?? used[name] ?? 0
     const isPercent = name === 'min_frequency_pct'
     const text = sliderText(name, value)
     return (
       <div key={name}>
-        <div className="flex justify-between gap-2 font-semibold">
-          <label htmlFor={name}>{label}</label>
-          <output htmlFor={name} className="tabular-nums">
+        <div className="flex items-baseline justify-between gap-2 text-sm font-semibold">
+          <span className="flex items-center gap-1.5">
+            <label htmlFor={name}>{label}</label>
+            {term && <Term name={term} />}
+          </span>
+          <output htmlFor={name} className="rounded-md bg-heuristic-soft px-1.5 text-heuristic-ink tabular-nums">
             {text}
           </output>
         </div>
@@ -74,9 +88,9 @@ export function ParameterPanel({ overrides, onChange, used, numCases }: Props) {
           step={isPercent ? 0.1 : 0.01}
           value={value}
           onChange={(event) => onChange({ ...overrides, [name]: Number(event.target.value) })}
-          className="block w-full"
+          className="mt-1 block w-full accent-[var(--heuristic-strong)]"
         />
-        <p className="text-sm text-muted">
+        <p className="text-xs text-muted">
           {isPercent
             ? `Minimal ${formatInteger(used.min_frequency)} kali dari ${formatInteger(numCases)} case`
             : hint}
@@ -86,15 +100,15 @@ export function ParameterPanel({ overrides, onChange, used, numCases }: Props) {
   }
 
   return (
-    <section aria-label="Parameter Heuristic Miner" className="card px-4 py-2.5">
-      <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
+    <section aria-label="Parameter Heuristic Miner" className="card px-5 py-4">
+      <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
         {MAIN_SLIDERS.map(slider)}
       </div>
-      <div className="mt-1 flex flex-wrap items-start gap-x-6 gap-y-2">
+      <div className="mt-3 flex flex-wrap items-start gap-x-6 gap-y-2 border-t border-line pt-3 text-sm">
         <label className="flex items-center gap-2 py-1 font-semibold">
           <input
             type="checkbox"
-            className="size-5"
+            className="size-4 accent-[var(--heuristic-strong)]"
             checked={overrides.all_tasks_connected ?? used.all_tasks_connected}
             onChange={(event) =>
               onChange({ ...overrides, all_tasks_connected: event.target.checked })
@@ -106,13 +120,13 @@ export function ParameterPanel({ overrides, onChange, used, numCases }: Props) {
           <summary className="w-fit font-semibold">Pengaturan lanjutan</summary>
           <div className="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-2">{LOOP_SLIDERS.map(slider)}</div>
         </details>
-        <button
-          className="btn"
+        <Button
+          size="sm"
           disabled={Object.keys(overrides).length === 0}
           onClick={() => onChange({})}
         >
           Reset ke default
-        </button>
+        </Button>
       </div>
     </section>
   )

@@ -3,7 +3,7 @@ import { Bar, BarChart, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YA
 import type { Variant, Variants } from '../../api/types'
 import { formatInteger, formatPercent } from '../../lib/format'
 import { AnalysisCard } from './AnalysisCard'
-import { barChartHeight, CHART, TICK, tooltip } from './chart'
+import { barChartHeight, tooltip, useChartColors } from './chart'
 
 const MAX_BARS = 10
 /** Di atas ini batang varian utama membuat batang lainnya tidak terlihat. */
@@ -18,6 +18,7 @@ const VariantTooltip = tooltip<Variant>((variant) => ({
 }))
 
 export function VariantsCard({ variants }: { variants: Variants }) {
+  const chart = useChartColors()
   const { items, total, insight } = variants
   const [selected, setSelected] = useState(1)
   const main = items[0]
@@ -61,12 +62,12 @@ export function VariantsCard({ variants }: { variants: Variants }) {
                 dataKey="number"
                 width={84}
                 interval={0}
-                tick={TICK}
+                tick={chart.tick}
                 tickFormatter={(number) => `Varian ${number}`}
-                axisLine={{ stroke: CHART.axis }}
+                axisLine={{ stroke: chart.axis }}
                 tickLine={false}
               />
-              <Tooltip content={<VariantTooltip />} cursor={{ fill: CHART.grid, opacity: 0.5 }} />
+              <Tooltip content={<VariantTooltip />} cursor={{ fill: chart.grid, opacity: 0.5 }} />
               <Bar
                 dataKey="cases"
                 maxBarSize={22}
@@ -76,13 +77,13 @@ export function VariantsCard({ variants }: { variants: Variants }) {
                 onClick={(_, index) => setSelected(bars[index].number)}
               >
                 {bars.map(({ number }) => (
-                  <Cell key={number} fill={number === selected ? CHART.mark : CHART.markSoft} />
+                  <Cell key={number} fill={number === selected ? chart.mark : chart.markSoft} />
                 ))}
                 <LabelList
                   dataKey="cases"
                   position="right"
                   formatter={(value) => formatInteger(Number(value))}
-                  fill={CHART.ink}
+                  fill={chart.ink}
                   fontSize={14}
                 />
               </Bar>

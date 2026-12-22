@@ -1,12 +1,16 @@
 import type { Core } from 'cytoscape'
+import { Download, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Highlight, MinerWarning, PetriNet } from '../api/types'
 import { downloadBlob } from '../lib/download'
 import { formatInteger } from '../lib/format'
+import { readToken, useTheme } from '../lib/theme'
 import { createGraph, fit, fitOnResize, layOut, ZoomButtons } from './graphView'
 import { PetriNetLegend } from './PetriNetLegend'
-import { toElements } from './petriNetElements'
-import { hideCollidingLabels, STYLE, structuralIds } from './petriNetStyle'
+import { recolorFrequencies, toElements } from './petriNetElements'
+import { graphStyle, hideCollidingLabels, structuralIds, themePalette } from './petriNetStyle'
+import { Button } from './ui/button'
+import { EmptyState } from './ui/empty-state'
 
 interface Props {
   net: PetriNet
@@ -20,13 +24,16 @@ interface Props {
   exportName: string
 }
 
-export function PetriNetView({ net, highlight, warnings, exportName }: Props) {
+export function PetriNetView({ net, method, highlight, warnings, exportName }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const cyRef = useRef<Core | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const { theme } = useTheme()
+  // Tema dan metode yang sedang dipakai gaya Cytoscape.
+  const styledFor = useRef(`${theme} ${method}`)
 
   useEffect(() => {
-    const cy = createGraph(containerRef.current!, STYLE)
+    const cy = createGraph(containerRef.current!, graphStyle(themePalette(method)))
     cyRef.current = cy
     cy.on('tap', (event) => {
       const isTransition = event.target !== cy && event.target.is('.transition')
@@ -35,6 +42,8 @@ export function PetriNetView({ net, highlight, warnings, exportName }: Props) {
     cy.on('mouseover', '.place, edge', (event) => event.target.addClass('hovered'))
     cy.on('mouseout', '.place, edge', (event) => event.target.removeClass('hovered'))
     const stopFitting = fitOnResize(cy)
+    // Label digambar di kanvas; gambar ulang setelah font Inter selesai dimuat.
+    document.fonts.ready.then(() => cyRef.current?.style().update())
     return () => {
       stopFitting()
       cy.destroy()
@@ -46,11 +55,26 @@ export function PetriNetView({ net, highlight, warnings, exportName }: Props) {
     const cy = cyRef.current
     if (!cy) return
     cy.elements().remove()
-    cy.add(toElements(net))
+    cy.add(toElements(net, readToken('muted')))
     layOut(cy)
     hideCollidingLabels(cy)
     fit(cy)
   }, [net])
+
+  // Warna mengikuti tema dan metode. Gaya baru menghapus lengkungan arc dari
+  // dagre, jadi layout dihitung lagi (hasilnya sama) tanpa mengubah zoom.
+  useEffect(() => {
+    const cy = cyRef.current
+    const key = `${theme} ${method}`
+    if (!cy || styledFor.current === key) return
+    styledFor.current = key
+    cy.style(graphStyle(themePalette(method)))
+    recolorFrequencies(cy.nodes().toArray(), readToken('muted'))
+    if (cy.elements().nonempty()) {
+      layOut(cy)
+      hideCollidingLabels(cy)
+    }
+  }, [theme, method])
 
   useEffect(() => {
     const cy = cyRef.current
@@ -74,7 +98,7 @@ export function PetriNetView({ net, highlight, warnings, exportName }: Props) {
   }, [net, warnings])
 
   function downloadPng() {
-    const blob = cyRef.current?.png({ full: true, scale: 2, bg: '#ffffff', output: 'blob' })
+    const blob = cyRef.current?.png({ full: true, scale: 2, bg: readToken('surface'), output: 'blob' })
     if (blob) downloadBlob(blob, `${exportName}.png`)
   }
 
@@ -86,7 +110,7 @@ export function PetriNetView({ net, highlight, warnings, exportName }: Props) {
     `${formatInteger(net.arcs.length)} arc`
 
   return (
-    <div className="card relative h-full overflow-hidden">
+    <div className="card canvas-dots relative h-full overflow-hidden">
       <div
         ref={containerRef}
         role="img"
@@ -95,18 +119,27 @@ export function PetriNetView({ net, highlight, warnings, exportName }: Props) {
         className="h-full w-full"
       />
       {net.places.length === 0 && (
-        <p className="absolute inset-0 grid place-items-center text-muted">
-          Petri net tidak dibentuk. Lihat peringatan di atas.
-        </p>
+        <div className="absolute inset-0 grid place-items-center">
+          <EmptyState
+            title="Petri net tidak dibentuk"
+            description="Algoritma berhenti sebelum model selesai. Penyebabnya dijelaskan di panel peringatan di atas."
+            action={
+              <Button size="sm" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
+                Lihat peringatan
+              </Button>
+            }
+          />
+        </div>
       )}
-      <p className="pointer-events-none absolute bottom-2 left-3 rounded bg-surface/90 px-1.5 text-sm text-muted">
+      <p className="pointer-events-none absolute bottom-3 left-3 rounded-md bg-surface/90 px-2 py-0.5 text-sm text-muted tabular-nums">
         {size}
       </p>
-      <div className="absolute top-2 left-2 flex gap-1.5 text-sm">
+      <div className="absolute top-3 left-3 flex gap-1.5">
         <ZoomButtons graph={cyRef} />
-        <button className="btn" onClick={downloadPng}>
+        <Button size="sm" onClick={downloadPng}>
+          <Download aria-hidden />
           Unduh PNG
-        </button>
+        </Button>
       </div>
       <PetriNetLegend net={net} warnings={warnings} />
       <TransitionDetail net={net} transitionId={selectedId} onClose={() => setSelectedId(null)} />
@@ -139,15 +172,19 @@ function TransitionDetail({ net, transitionId, onClose }: DetailProps) {
   return (
     <aside
       aria-label="Detail transition"
-      className="card absolute top-2 right-2 w-72 p-3 shadow-lg"
+      className="card absolute top-3 right-3 w-72 p-4 shadow-lg"
     >
       <div className="flex items-start justify-between gap-2">
-        <h3 className="text-lg leading-snug font-semibold">{transition.label}</h3>
-        <button onClick={onClose} aria-label="Tutup detail" className="px-1.5 text-xl leading-none">
-          ×
+        <h3 className="leading-snug font-semibold">{transition.label}</h3>
+        <button
+          onClick={onClose}
+          aria-label="Tutup detail"
+          className="-m-1 rounded-md p-1 text-muted hover:bg-subtle hover:text-ink"
+        >
+          <X className="size-4" />
         </button>
       </div>
-      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-sm">
         {rows.map(([term, value]) => (
           <div key={term} className="contents">
             <dt className="text-muted">{term}</dt>

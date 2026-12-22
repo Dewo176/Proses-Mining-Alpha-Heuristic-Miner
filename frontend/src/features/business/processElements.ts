@@ -38,6 +38,7 @@ export function processElements(
       data: {
         id: name,
         label: shorten(name),
+        frequencyText: formatInteger(events),
         frequencyImage: frequencyImage(formatInteger(events)),
       },
       classes: 'transition',
