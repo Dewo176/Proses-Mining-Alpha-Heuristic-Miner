@@ -62,7 +62,7 @@ if (-not (Test-Path (Join-Path $backend '.venv\Scripts\python.exe')) -or
 # Frontend dibuat ulang setiap kali, bersamaan dengan pemanasan backend.
 Start-Server 'Backend' 8000 "$apiUrl/health" '"ok"' $backend `
     '.venv\Scripts\python -m uvicorn app.main:app --port 8000 --no-access-log'
-Start-Server 'Frontend' 5173 $appUrl '<title>Process Mining' $frontend 'npm run demo'
+Start-Server 'Frontend' 5173 $appUrl '<title>[^<]*Process Mining' $frontend 'npm run demo'
 
 Wait-Page 'Backend' "$apiUrl/health" '"ok"'
 Write-Host 'Pemanasan: memuat pm4py dan dataset asuransi...'
@@ -72,7 +72,7 @@ try {
 } catch {
     Write-Host "Pemanasan gagal: $($_.Exception.Message)" -ForegroundColor Yellow
 }
-Wait-Page 'Frontend' $appUrl '<title>Process Mining'
+Wait-Page 'Frontend' $appUrl '<title>[^<]*Process Mining'
 
 $seconds = [math]::Round($timer.Elapsed.TotalSeconds)
 if (-not $warmup) {

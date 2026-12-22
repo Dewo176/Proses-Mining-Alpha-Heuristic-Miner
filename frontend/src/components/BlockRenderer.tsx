@@ -10,7 +10,7 @@ export function BlockRenderer({ block }: { block: Block }) {
       return <Sets block={block} />
     case 'text':
       return (
-        <p className="w-fit max-w-[110ch] rounded-md border border-line bg-slate-50 px-3 py-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
+        <p className="w-fit max-w-[110ch] rounded-md border border-line bg-subtle px-3 py-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
           {block.content}
         </p>
       )
@@ -18,13 +18,13 @@ export function BlockRenderer({ block }: { block: Block }) {
 }
 
 const CELL_STYLES: Record<CellStyle, string> = {
-  causal: 'bg-green-200 font-bold text-green-950',
-  reverse: 'bg-sky-200 font-bold text-sky-950',
-  parallel: 'bg-amber-200 font-bold text-amber-950',
-  unrelated: 'bg-slate-100 text-slate-600',
-  accepted: 'bg-green-200 font-bold text-green-950',
-  rejected: 'bg-red-100 text-red-900',
-  forced: 'bg-amber-200 font-bold text-amber-950',
+  causal: 'bg-success-soft font-semibold text-success-ink',
+  reverse: 'bg-accent-soft font-semibold text-accent-ink',
+  parallel: 'bg-warning-soft font-semibold text-warning-ink',
+  unrelated: 'bg-subtle text-muted',
+  accepted: 'bg-success-soft font-semibold text-success-ink',
+  rejected: 'bg-danger-soft text-danger-ink',
+  forced: 'bg-warning-soft font-semibold text-warning-ink',
 }
 
 /** Backend menambahkan ini ke caption bila tabel dipotong. */
@@ -47,7 +47,7 @@ function Table({ block }: { block: TableBlock }) {
       <div className="w-fit max-w-full overflow-x-auto rounded-md border border-line">
         <table className="border-collapse">
           <thead>
-            <tr className="bg-slate-200">
+            <tr className="bg-subtle">
               {block.columns.map((column, index) => (
                 <th
                   key={index}
@@ -66,7 +66,7 @@ function Table({ block }: { block: TableBlock }) {
                   const content = typeof cell === 'number' ? formatNumber(cell) : cell
                   if (isMatrix && index === 0) {
                     return (
-                      <th key={index} scope="row" className="bg-slate-200 px-3 py-1.5">
+                      <th key={index} scope="row" className="bg-subtle px-3 py-1.5">
                         {content}
                       </th>
                     )
@@ -102,7 +102,7 @@ function Sets({ block }: { block: SetsBlock }) {
     <dl className="space-y-1.5 font-mono">
       {block.items.map(({ label, value }) => (
         <div key={label} className="flex gap-2">
-          <dt className="font-bold whitespace-nowrap">{label} =</dt>
+          <dt className="font-semibold whitespace-nowrap">{label} =</dt>
           <dd className="[overflow-wrap:anywhere]">
             {value.length ? `{ ${value.join(', ')} }` : '∅'}
           </dd>

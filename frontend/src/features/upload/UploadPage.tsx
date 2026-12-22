@@ -31,7 +31,7 @@ export function UploadPage({ notice, onReady }: Props) {
   return (
     <main className="mx-auto max-w-3xl space-y-5 px-4 py-10">
       <header>
-        <h1 className="text-3xl font-bold">Process Mining</h1>
+        <h1 className="text-3xl font-semibold">Process Mining</h1>
         <p className="mt-1 text-lg text-muted">
           Ekstrak petri net dari event log dengan Alpha Miner dan Heuristic Miner, lengkap dengan
           langkah perhitungannya.
@@ -40,7 +40,7 @@ export function UploadPage({ notice, onReady }: Props) {
 
       {upload.isPending ? (
         <div role="status" className="card flex items-center gap-4 px-6 py-10">
-          <span className="size-8 shrink-0 animate-spin rounded-full border-4 border-slate-300 border-t-accent" />
+          <span className="size-8 shrink-0 animate-spin rounded-full border-4 border-line-strong border-t-accent" />
           <div>
             <p className="text-lg font-semibold">Memproses event log...</p>
             <p className="text-muted">
@@ -117,7 +117,7 @@ function Dropzone({ onFile }: { onFile: (file: File) => void }) {
       onDragLeave={() => setDragging(false)}
       onDrop={handleDrop}
       className={`flex cursor-pointer flex-col items-center gap-3 rounded-lg border-2 border-dashed px-6 py-12 text-center focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-accent ${
-        dragging ? 'border-accent bg-accent-soft' : 'border-slate-400 bg-white hover:bg-slate-50'
+        dragging ? 'border-accent bg-accent-soft' : 'border-line-strong bg-surface hover:bg-subtle'
       }`}
     >
       <span className="text-lg font-semibold">Tarik file event log ke sini</span>
@@ -149,7 +149,7 @@ function UploadSummary({ dataset, onContinue, onReset }: SummaryProps) {
   return (
     <>
       <section className="card space-y-4 p-5">
-        <h2 className="text-xl font-bold [overflow-wrap:anywhere]">{filename} berhasil dibaca</h2>
+        <h2 className="text-xl font-semibold [overflow-wrap:anywhere]">{filename} berhasil dibaca</h2>
         <SummaryChips summary={summary} />
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
           <dt className="text-muted">Kolom case id</dt>

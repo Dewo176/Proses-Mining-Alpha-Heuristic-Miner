@@ -91,7 +91,7 @@ export function App() {
     <main className="mx-auto max-w-3xl px-4 py-10">
       {dataset.error instanceof ApiError && dataset.error.connection ? (
         <section role="alert" className="card p-6">
-          <h1 className="mb-3 text-xl font-bold">{describeProblem(dataset.error).title}</h1>
+          <h1 className="mb-3 text-xl font-semibold">{describeProblem(dataset.error).title}</h1>
           {panel(dataset.error)}
         </section>
       ) : dataset.error ? (

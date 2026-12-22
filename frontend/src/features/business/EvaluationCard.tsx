@@ -36,7 +36,7 @@ export function EvaluationCard({ datasetId, settings }: Props) {
   if (!evaluation.data) {
     return (
       <section aria-label={TITLE} className="card p-5">
-        <h2 className="text-xl font-bold">{TITLE}</h2>
+        <h2 className="text-xl font-semibold">{TITLE}</h2>
         <p role="status" className="mt-2">
           Menghitung dengan pm4py... Pertama kali bisa beberapa detik.
         </p>
@@ -48,7 +48,7 @@ export function EvaluationCard({ datasetId, settings }: Props) {
   return (
     <AnalysisCard title={TITLE} insight={conclusion} note={NOTE}>
       <p className="flex flex-wrap items-center gap-3">
-        <span className="rounded-full border border-line bg-slate-50 px-3 py-0.5 text-sm font-semibold">
+        <span className="rounded-full border border-line bg-subtle px-3 py-0.5 text-sm font-semibold">
           dihitung dengan pm4py
         </span>
         <span>Parameter di slider: {changes.join(', ') || 'semua masih default'}</span>
@@ -58,7 +58,7 @@ export function EvaluationCard({ datasetId, settings }: Props) {
         className="overflow-auto rounded-md border border-line"
       >
         <table aria-label={TITLE} className="w-full text-right tabular-nums">
-          <thead className="bg-slate-100 text-sm">
+          <thead className="bg-subtle text-sm">
             <tr>
               <th className="px-3 py-1.5 text-left">Model</th>
               <th className="px-3 py-1.5">Fitness</th>

@@ -38,14 +38,14 @@ export function CaseTable({ datasetId, categories, filter, onFilterChange }: Pro
 
   return (
     <div>
-      <h3 className="text-lg font-bold">Daftar case menyimpang</h3>
+      <h3 className="text-lg font-semibold">Daftar case menyimpang</h3>
       <div className="my-2 flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2">
           Jenis
           <select
             value={filter.category}
             onChange={(event) => onFilterChange({ ...filter, category: event.target.value })}
-            className="max-w-96 rounded-md border border-line bg-white px-2 py-1.5"
+            className="max-w-96 rounded-md border border-line bg-surface px-2 py-1.5"
           >
             <option value="">Semua jenis</option>
             {categories.map(({ id, label }) => (
@@ -62,7 +62,7 @@ export function CaseTable({ datasetId, categories, filter, onFilterChange }: Pro
             value={filter.search}
             onChange={(event) => onFilterChange({ ...filter, search: event.target.value })}
             placeholder="case id atau isi kolom"
-            className="w-64 rounded-md border border-line bg-white px-2 py-1.5"
+            className="w-64 rounded-md border border-line bg-surface px-2 py-1.5"
           />
         </label>
         <button
@@ -81,7 +81,7 @@ export function CaseTable({ datasetId, categories, filter, onFilterChange }: Pro
             className="overflow-auto rounded-md border border-line"
           >
             <table aria-label="Daftar case menyimpang" className="w-full text-left text-sm">
-              <thead className="bg-slate-100">
+              <thead className="bg-subtle">
                 <tr>
                   {cases.data.columns.map((column) => (
                     <th key={column} className="px-3 py-1.5 whitespace-nowrap">

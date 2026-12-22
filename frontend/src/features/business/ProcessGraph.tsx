@@ -90,7 +90,7 @@ export function ProcessGraph({ waiting, showRare }: Props) {
       <div className="absolute top-2 left-2 flex gap-1.5 text-sm">
         <ZoomButtons graph={cyRef} />
       </div>
-      <div className="pointer-events-none absolute right-3 bottom-2 flex items-center gap-2 rounded bg-white/90 px-1.5 text-sm">
+      <div className="pointer-events-none absolute right-3 bottom-2 flex items-center gap-2 rounded bg-surface/90 px-1.5 text-sm">
         <span>Cepat ({fastest.median.text})</span>
         <span
           className="h-2 w-32 rounded-full"
@@ -102,7 +102,7 @@ export function ProcessGraph({ waiting, showRare }: Props) {
       </div>
       {hovered && (
         <div className="card pointer-events-none absolute top-2 right-2 px-3 py-2 text-sm shadow-lg">
-          <p className="font-bold">
+          <p className="font-semibold">
             {hovered.source} → {hovered.target}
           </p>
           <p>{formatInteger(hovered.count)} kali</p>

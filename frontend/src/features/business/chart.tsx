@@ -29,7 +29,7 @@ export function tooltip<Row>(render: (row: Row) => { title: string; lines: strin
     const { title, lines } = render(row)
     return (
       <div className="card px-3 py-2 text-sm shadow-lg">
-        <p className="font-bold">{title}</p>
+        <p className="font-semibold">{title}</p>
         {lines.map((line) => (
           <p key={line}>{line}</p>
         ))}

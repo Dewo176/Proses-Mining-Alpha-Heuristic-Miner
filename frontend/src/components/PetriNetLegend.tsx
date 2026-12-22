@@ -47,7 +47,7 @@ export function PetriNetLegend({ net, warnings }: Props) {
   return (
     <aside
       aria-label="Legenda"
-      className="absolute right-2 bottom-1.5 flex items-center gap-3 rounded-md border border-line bg-white/95 px-2 py-0.5 text-sm"
+      className="absolute right-2 bottom-1.5 flex items-center gap-3 rounded-md border border-line bg-surface/90 px-2 py-0.5 text-sm"
     >
       {open && (
         <ul className="flex flex-wrap gap-x-3">

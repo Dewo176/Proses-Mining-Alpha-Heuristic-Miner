@@ -117,9 +117,9 @@ export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
 
   return (
     <>
-      <header className="border-b border-line bg-white">
+      <header className="border-b border-line bg-surface">
         <div className="mx-auto flex max-w-[1800px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
-          <h1 className="text-lg font-bold [overflow-wrap:anywhere]">{dataset.filename}</h1>
+          <h1 className="text-lg font-semibold [overflow-wrap:anywhere]">{dataset.filename}</h1>
           <SummaryChips summary={dataset.summary} />
           <div className="ml-auto flex gap-2">
             <HeaderButton icon={ICONS.filter} label="Filter" onClick={() => setDialog('filter')} />
@@ -177,7 +177,7 @@ export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
             <div
               role="group"
               aria-label="Metode"
-              className="mb-2 flex rounded-lg bg-slate-200 p-1"
+              className="mb-2 flex rounded-lg bg-subtle p-1"
             >
               {(Object.keys(METHODS) as Method[]).map((name) => (
                 <button
@@ -185,7 +185,7 @@ export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
                   aria-pressed={method === name}
                   onClick={() => changeMethod(name)}
                   className={`rounded-md px-4 py-1 font-semibold ${
-                    method === name ? 'bg-accent text-white' : 'hover:bg-slate-300'
+                    method === name ? 'bg-accent text-white' : 'hover:bg-subtle'
                   }`}
                 >
                   {METHODS[name]}

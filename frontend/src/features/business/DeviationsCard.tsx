@@ -5,9 +5,9 @@ import { AnalysisCard } from './AnalysisCard'
 import { CaseTable } from './CaseTable'
 
 const RISKS: Record<Risk, { label: string; className: string }> = {
-  high: { label: '▲ Tinggi', className: 'bg-red-100 text-red-900' },
-  medium: { label: '◆ Sedang', className: 'bg-amber-100 text-amber-900' },
-  unrated: { label: 'Belum dinilai', className: 'bg-slate-100 text-slate-700' },
+  high: { label: '▲ Tinggi', className: 'bg-danger-soft text-danger-ink' },
+  medium: { label: '◆ Sedang', className: 'bg-warning-soft text-warning-ink' },
+  unrated: { label: 'Belum dinilai', className: 'bg-subtle text-muted' },
 }
 
 interface Props {
@@ -33,7 +33,7 @@ export function DeviationsCard({ datasetId, deviations }: Props) {
       {hasCases && (
         <div className="overflow-auto rounded-md border border-line">
           <table aria-label="Jenis penyimpangan" className="w-full text-right tabular-nums">
-            <thead className="bg-slate-100 text-sm">
+            <thead className="bg-subtle text-sm">
               <tr>
                 <th className="px-3 py-1.5 text-left">Risiko</th>
                 <th className="px-3 py-1.5 text-left">Jenis penyimpangan</th>

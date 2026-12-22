@@ -1,29 +1,189 @@
 @import 'tailwindcss';
 
+/* Tema gelap memakai kelas .dark di <html>; terang adalah default. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* Layar yang cukup tinggi untuk petri net yang menempel di atas. */
 @custom-variant tall (@media (min-height: 700px));
 
-/* Di bawah lebar ini tombol header hanya ikon, supaya header tetap satu baris. */
+/* Di bawah lebar ini tombol top bar hanya ikon, supaya top bar tetap satu baris. */
 @custom-variant max-wide (@media (max-width: 1535px));
 
-@theme {
-  --font-sans: 'Segoe UI', system-ui, sans-serif;
+/*
+ * Design token. Semua warna di komponen, grafik, dan petri net berasal dari sini
+ * (petri net membacanya lewat lib/theme.ts). Pasangan teks/latar sudah diperiksa
+ * memenuhi kontras WCAG AA.
+ */
+:root {
+  --background: #f8fafc;
+  --surface: #ffffff;
+  --subtle: #f1f5f9;
+  --zebra: #f8fafc;
+  --ink: #0f172a;
+  --muted: #475569;
+  --line: #e2e8f0;
+  --line-strong: #cbd5e1;
+  --canvas-dot: #d5dce6;
+
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: #eef2ff;
+  --accent-ink: #3730a3;
+
+  /* Warna metode. -strong untuk latar tombol berteks putih. */
+  --alpha: #7c3aed;
+  --alpha-strong: #7c3aed;
+  --alpha-soft: #f5f3ff;
+  --alpha-ink: #6d28d9;
+  --heuristic: #0d9488;
+  --heuristic-strong: #0f766e;
+  --heuristic-soft: #f0fdfa;
+  --heuristic-ink: #0f766e;
+
+  --warning: #d97706;
+  --warning-soft: #fffbeb;
+  --warning-line: #fcd34d;
+  --warning-ink: #92400e;
+  --danger: #e11d48;
+  --danger-soft: #fff1f2;
+  --danger-line: #fda4af;
+  --danger-ink: #9f1239;
+  --success: #059669;
+  --success-soft: #ecfdf5;
+  --success-ink: #065f46;
+  /* Garis putus-putus untuk masalah struktural (lihat CLAUDE.md). */
+  --problem: #ea580c;
+
+  color-scheme: light;
+}
+
+.dark {
+  --background: #020617;
+  --surface: #0f172a;
+  --subtle: #1e293b;
+  --zebra: #131d33;
+  --ink: #f1f5f9;
+  --muted: #a3b0c2;
+  --line: #1e293b;
+  --line-strong: #334155;
+  --canvas-dot: #27344a;
+
+  --accent: #818cf8;
+  --accent-hover: #a5b4fc;
+  --accent-soft: #1e1b4b;
+  --accent-ink: #c7d2fe;
+
+  --alpha: #a78bfa;
+  --alpha-strong: #7c3aed;
+  --alpha-soft: #2e1065;
+  --alpha-ink: #c4b5fd;
+  --heuristic: #2dd4bf;
+  --heuristic-strong: #0f766e;
+  --heuristic-soft: #042f2e;
+  --heuristic-ink: #5eead4;
+
+  --warning: #fbbf24;
+  --warning-soft: #2a1d05;
+  --warning-line: #78350f;
+  --warning-ink: #fcd34d;
+  --danger: #fb7185;
+  --danger-soft: #330b17;
+  --danger-line: #881337;
+  --danger-ink: #fda4af;
+  --success: #34d399;
+  --success-soft: #022c22;
+  --success-ink: #6ee7b7;
+  --problem: #fb923c;
+
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: 'Inter', 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
-  --color-ink: #0f172a;
-  --color-muted: #475569;
-  --color-line: #cbd5e1;
-  --color-canvas: #f1f5f9;
-  --color-accent: #1d4ed8;
-  --color-accent-soft: #dbeafe;
-  --color-problem: #ea580c; /* sama dengan PROBLEM di petriNetStyle.ts */
+
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-zebra: var(--zebra);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  /* Nama lama, dipertahankan supaya kelas yang sudah ada tetap berlaku. */
+  --color-canvas: var(--background);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-ink);
+  --color-alpha: var(--alpha);
+  --color-alpha-strong: var(--alpha-strong);
+  --color-alpha-soft: var(--alpha-soft);
+  --color-alpha-ink: var(--alpha-ink);
+  --color-heuristic: var(--heuristic);
+  --color-heuristic-strong: var(--heuristic-strong);
+  --color-heuristic-soft: var(--heuristic-soft);
+  --color-heuristic-ink: var(--heuristic-ink);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-line: var(--warning-line);
+  --color-warning-ink: var(--warning-ink);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-line: var(--danger-line);
+  --color-danger-ink: var(--danger-ink);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-ink: var(--success-ink);
+  --color-problem: var(--problem);
+}
+
+@theme {
+  /* Skala tipografi: 12 / 14 / 16 / 20 / 24 / 32 px. */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl: 2rem;
+  --text-3xl--line-height: 2.5rem;
+  --text-4xl: 2rem;
+  --text-4xl--line-height: 2.5rem;
+
+  /* Hanya dua ketebalan: 400 dan 600. */
+  --font-weight-medium: 600;
+  --font-weight-bold: 600;
+  --font-weight-extrabold: 600;
+
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+
+  /* Bayangan hanya untuk elemen yang melayang. */
+  --shadow-lg: 0 12px 32px -12px rgb(15 23 42 / 0.18), 0 2px 6px -2px rgb(15 23 42 / 0.06);
+  --shadow-xl: 0 24px 48px -16px rgb(15 23 42 / 0.28), 0 4px 12px -4px rgb(15 23 42 / 0.08);
 }
 
 @layer base {
   html {
-    font-size: 17px; /* sedikit lebih besar supaya terbaca di proyektor */
+    font-size: 16px;
+    font-feature-settings: 'cv11', 'ss01';
   }
   body {
-    @apply bg-canvas text-ink;
+    @apply bg-background text-ink antialiased;
+  }
+  b,
+  strong,
+  th {
+    font-weight: 600;
   }
   button:not(:disabled),
   select,
@@ -33,23 +193,64 @@
     cursor: pointer;
   }
   :focus-visible {
-    outline: 3px solid var(--color-accent);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
   input[type='range'],
   input[type='checkbox'] {
-    accent-color: var(--color-accent);
+    accent-color: var(--accent);
+  }
+  select,
+  input[type='date'],
+  input[type='search'] {
+    @apply border-line-strong bg-surface text-ink;
+  }
+  /* Angka di tabel dan kartu selalu sejajar. */
+  table,
+  output,
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 }
 
 @layer components {
   .card {
-    @apply rounded-lg border border-line bg-white;
+    @apply rounded-xl border border-line bg-surface;
   }
   .btn {
-    @apply rounded-md border border-line bg-white px-3.5 py-1.5 font-semibold hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-white;
+    @apply inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface px-3.5 text-sm font-semibold whitespace-nowrap text-ink transition-colors hover:bg-subtle disabled:pointer-events-none disabled:opacity-50;
   }
   .btn-primary {
-    @apply rounded-md border border-accent bg-accent px-4 py-1.5 font-semibold text-white hover:bg-blue-800 disabled:opacity-40;
+    @apply inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-transparent bg-[#4f46e5] px-4 text-sm font-semibold whitespace-nowrap text-white transition-colors hover:bg-[#4338ca] disabled:pointer-events-none disabled:opacity-50;
+  }
+  /* Pola titik halus untuk latar kanvas graf. */
+  .canvas-dots {
+    background-color: var(--surface);
+    background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 8px)) scale(0.98);
   }
 }

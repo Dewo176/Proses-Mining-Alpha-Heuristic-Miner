@@ -12,7 +12,7 @@ export function AnalysisCard({ title, insight, note, children }: Props) {
   return (
     <section aria-label={title} className="card space-y-4 p-5">
       <div>
-        <h2 className="text-xl font-bold">{title}</h2>
+        <h2 className="text-xl font-semibold">{title}</h2>
         <p className="mt-1 max-w-[110ch]">
           <strong>Artinya bagi bisnis:</strong> {insight}
         </p>

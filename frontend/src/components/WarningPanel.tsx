@@ -51,7 +51,7 @@ function Panel({
         title="Sorot di petri net"
         onClick={() => onSelect(warning.message)}
         className={`rounded px-1.5 text-left align-top ${
-          active ? 'bg-amber-300' : 'hover:bg-amber-200'
+          active ? 'bg-warning-line/70' : 'hover:bg-warning-line/40'
         } ${className}`}
       >
         {text}
@@ -62,10 +62,10 @@ function Panel({
   return (
     <section
       aria-label={title}
-      className="rounded-lg border-2 border-amber-400 bg-amber-50 text-amber-950"
+      className="rounded-xl border border-warning-line bg-warning-soft text-warning-ink"
     >
       <div className="flex items-center gap-3 px-4 py-1">
-        <span className="shrink-0 font-bold">
+        <span className="shrink-0 font-semibold">
           {title} ({warnings.length})
         </span>
         {!open && (
@@ -84,7 +84,7 @@ function Panel({
         <button
           onClick={() => setOpen(!open)}
           aria-expanded={open}
-          className="ml-auto shrink-0 rounded px-1.5 font-semibold hover:bg-amber-200"
+          className="ml-auto shrink-0 rounded px-1.5 font-semibold hover:bg-warning-line/40"
         >
           {open ? 'Ciutkan' : 'Tampilkan'}
         </button>

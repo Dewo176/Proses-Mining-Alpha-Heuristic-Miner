@@ -97,7 +97,7 @@ export function PetriNetView({ net, highlight, warnings, exportName }: Props) {
           Petri net tidak dibentuk. Lihat peringatan di atas.
         </p>
       )}
-      <p className="pointer-events-none absolute bottom-2 left-3 rounded bg-white/90 px-1.5 text-sm text-muted">
+      <p className="pointer-events-none absolute bottom-2 left-3 rounded bg-surface/90 px-1.5 text-sm text-muted">
         {size}
       </p>
       <div className="absolute top-2 left-2 flex gap-1.5 text-sm">
@@ -140,7 +140,7 @@ function TransitionDetail({ net, transitionId, onClose }: DetailProps) {
       className="card absolute top-2 right-2 w-72 p-3 shadow-lg"
     >
       <div className="flex items-start justify-between gap-2">
-        <h3 className="text-lg leading-snug font-bold">{transition.label}</h3>
+        <h3 className="text-lg leading-snug font-semibold">{transition.label}</h3>
         <button onClick={onClose} aria-label="Tutup detail" className="px-1.5 text-xl leading-none">
           ×
         </button>

@@ -31,7 +31,7 @@ export function MappingForm({ columns, detected, onSubmit }: Props) {
       }}
     >
       <div>
-        <h2 className="text-xl font-bold">Tentukan kolomnya sendiri</h2>
+        <h2 className="text-xl font-semibold">Tentukan kolomnya sendiri</h2>
         <p className="text-muted">
           Pilih kolom mana di file yang berisi ketiga data wajib. Kolom yang sudah dikenali terisi
           otomatis.
@@ -49,7 +49,7 @@ export function MappingForm({ columns, detected, onSubmit }: Props) {
             id={role}
             value={mapping[role]}
             onChange={(event) => setMapping({ ...mapping, [role]: event.target.value })}
-            className="rounded-md border border-slate-400 bg-white px-3 py-2"
+            className="rounded-md border border-line-strong bg-surface px-3 py-2"
           >
             <option value="">Pilih kolom...</option>
             {columns.map((column) => (

@@ -75,7 +75,7 @@ function FilterForm({ sourceId, options, current, onApplied, onClose }: FormProp
   return (
     <form onSubmit={submit} className="space-y-4">
       <fieldset>
-        <legend className="font-bold">Tanggal case dimulai</legend>
+        <legend className="font-semibold">Tanggal case dimulai</legend>
         <div className="mt-1 flex flex-wrap gap-4">
           <DateInput label="Dari" value={startDate} options={options} onChange={setStartDate} />
           <DateInput label="Sampai" value={endDate} options={options} onChange={setEndDate} />
@@ -83,7 +83,7 @@ function FilterForm({ sourceId, options, current, onApplied, onClose }: FormProp
       </fieldset>
       {options.columns.map(({ column, values: choices }) => (
         <fieldset key={column}>
-          <legend className="font-bold">
+          <legend className="font-semibold">
             {column}
             {!values[column] && <span className="font-normal text-muted"> (semua)</span>}
           </legend>
@@ -102,7 +102,7 @@ function FilterForm({ sourceId, options, current, onApplied, onClose }: FormProp
         </fieldset>
       ))}
       {/* Menempel di bawah, supaya pesan error tidak perlu dicari dengan menggulir. */}
-      <div className="sticky -bottom-6 -mx-6 -mb-6 space-y-3 border-t border-line bg-white px-6 py-4">
+      <div className="sticky -bottom-6 -mx-6 -mb-6 space-y-3 border-t border-line bg-surface px-6 py-4">
         {filter.error && (
           <ErrorPanel
             title="Filter tidak bisa diterapkan"

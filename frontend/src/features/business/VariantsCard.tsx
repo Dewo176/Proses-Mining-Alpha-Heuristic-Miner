@@ -38,7 +38,7 @@ export function VariantsCard({ variants }: { variants: Variants }) {
     >
       <div className="grid gap-5 lg:grid-cols-2">
         <div>
-          <h3 className="font-bold">
+          <h3 className="font-semibold">
             Jumlah case per varian
             {candidates.length > MAX_BARS && ` (${MAX_BARS} teratas)`}
           </h3>
@@ -106,7 +106,7 @@ function VariantTable({ items, selected, onSelect }: TableProps) {
   return (
     <div className="max-h-96 overflow-auto rounded-md border border-line">
       <table aria-label="Tabel varian" className="w-full text-right tabular-nums">
-        <thead className="sticky top-0 bg-slate-100 text-sm">
+        <thead className="sticky top-0 bg-subtle text-sm">
           <tr>
             <th className="px-3 py-1.5 text-left">Varian</th>
             <th className="px-3 py-1.5">Case</th>
@@ -121,7 +121,7 @@ function VariantTable({ items, selected, onSelect }: TableProps) {
               key={item.number}
               onClick={() => onSelect(item.number)}
               className={`cursor-pointer border-t border-line ${
-                item.number === selected ? 'bg-accent-soft' : 'hover:bg-slate-50'
+                item.number === selected ? 'bg-accent-soft' : 'hover:bg-subtle'
               }`}
             >
               <td className="px-3 py-1 text-left">
@@ -147,7 +147,7 @@ function VariantTable({ items, selected, onSelect }: TableProps) {
 function ActivitySequence({ variant, main }: { variant: Variant; main: Variant }) {
   return (
     <div aria-live="polite">
-      <h3 className="font-bold">Urutan aktivitas varian {variant.number}</h3>
+      <h3 className="font-semibold">Urutan aktivitas varian {variant.number}</h3>
       <ol aria-label="Urutan aktivitas" className="mt-2 flex flex-wrap items-center gap-y-2">
         {variant.activities.map((activity, index) => (
           <li key={index} className="flex items-center">

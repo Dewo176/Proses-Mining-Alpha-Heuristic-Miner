@@ -32,7 +32,7 @@ export function SampleMenu({ onChoose }: { onChoose: (sample: Sample) => void })
               {samples.data.map((sample) => (
                 <li key={sample.name}>
                   <button
-                    className="block w-full px-4 py-2.5 text-left enabled:hover:bg-accent-soft disabled:bg-slate-50 disabled:text-muted"
+                    className="block w-full px-4 py-2.5 text-left enabled:hover:bg-accent-soft disabled:bg-subtle disabled:text-muted"
                     disabled={!sample.available}
                     onClick={() => onChoose(sample)}
                   >
@@ -51,7 +51,7 @@ export function SampleMenu({ onChoose }: { onChoose: (sample: Sample) => void })
               Memuat daftar dataset...
             </p>
           ) : (
-            <p role="alert" className="px-4 py-3 text-red-800">
+            <p role="alert" className="px-4 py-3 text-danger-ink">
               {samples.error?.message}
             </p>
           )}

@@ -41,7 +41,7 @@ interface ChartProps {
 function MonthChart({ title, months, valueOf }: ChartProps) {
   return (
     <div>
-      <h3 className="mb-2 font-bold">{title}</h3>
+      <h3 className="mb-2 font-semibold">{title}</h3>
       <ResponsiveContainer width="100%" height={230}>
         <LineChart data={months} margin={{ top: 8, right: 24 }}>
           <CartesianGrid vertical={false} stroke={CHART.grid} />

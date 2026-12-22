@@ -35,7 +35,7 @@ export function RecoveryPanel({ problem, isPending, error, onReload, onGiveUp }:
       <div role="status" className="mt-3 empty:hidden">
         {isPending
           ? 'Memuat ulang dataset... File besar bisa butuh beberapa detik.'
-          : error && <span className="font-semibold text-red-800">{failureOf(error)}</span>}
+          : error && <span className="font-semibold text-danger-ink">{failureOf(error)}</span>}
       </div>
       <div className="mt-4 flex flex-wrap gap-3">
         <button className="btn-primary" disabled={isPending} onClick={onReload} autoFocus>

@@ -31,7 +31,7 @@ export function WaitingCard({ waiting }: { waiting: Waiting }) {
         {bottlenecks.map((bottleneck) => (
           <li
             key={transitionId(bottleneck)}
-            className="rounded-md border-l-4 border-red-700 bg-red-50 px-4 py-2"
+            className="rounded-md border-l-4 border-danger bg-danger-soft px-4 py-2 text-danger-ink"
           >
             <strong>Bottleneck:</strong> {bottleneck.explanation}
           </li>
@@ -66,7 +66,7 @@ function TransitionTable({ transitions }: { transitions: WaitingTransition[] }) 
   return (
     <div className="max-h-96 overflow-auto rounded-md border border-line">
       <table aria-label="Waktu tunggu per transisi" className="w-full text-right tabular-nums">
-        <thead className="sticky top-0 bg-slate-100 text-sm">
+        <thead className="sticky top-0 bg-subtle text-sm">
           <tr>
             {(Object.keys(COLUMNS) as SortKey[]).map((key) => {
               const isActive = sort.key === key
@@ -79,7 +79,7 @@ function TransitionTable({ transitions }: { transitions: WaitingTransition[] }) 
                   className={`px-3 py-1.5 ${key === 'name' ? 'text-left' : ''}`}
                 >
                   <button
-                    className="font-bold hover:underline"
+                    className="font-semibold hover:underline"
                     // Angka diurutkan dari yang terbesar dulu, nama dari A.
                     onClick={() =>
                       setSort({ key, descending: isActive ? !sort.descending : key !== 'name' })

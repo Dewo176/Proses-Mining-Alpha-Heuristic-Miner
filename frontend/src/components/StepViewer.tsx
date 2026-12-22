@@ -32,7 +32,7 @@ export function StepViewer({
       className="card tall:min-h-[calc(45vh-1rem)] tall:scroll-mt-[calc(55vh+0.5rem)]"
     >
       <header className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
-        <h2 className="text-lg font-bold">Langkah perhitungan</h2>
+        <h2 className="text-lg font-semibold">Langkah perhitungan</h2>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {!showAll && (
             <>
@@ -79,7 +79,7 @@ export function StepViewer({
                     className={`flex w-full gap-2 rounded-md px-2.5 py-1.5 text-left leading-snug ${
                       index === activeIndex
                         ? 'bg-accent font-semibold text-white'
-                        : 'hover:bg-slate-100'
+                        : 'hover:bg-subtle'
                     }`}
                   >
                     <span className="w-5 shrink-0 text-right tabular-nums">{index + 1}.</span>
@@ -101,12 +101,12 @@ export function StepViewer({
 function StepContent({ step, number }: { step: Step; number: number }) {
   return (
     <article className="space-y-4 py-4">
-      <h3 className="text-xl font-bold">
+      <h3 className="text-xl font-semibold">
         {number}. {step.title}
       </h3>
       <p className="max-w-[75ch] leading-relaxed">{step.explanation}</p>
       {step.formula && (
-        <pre className="w-fit max-w-full rounded-md bg-slate-900 px-4 py-2.5 font-mono whitespace-pre-wrap text-white">
+        <pre className="w-fit max-w-full rounded-md bg-[#0f172a] px-4 py-2.5 font-mono whitespace-pre-wrap text-white">
           {step.formula}
         </pre>
       )}

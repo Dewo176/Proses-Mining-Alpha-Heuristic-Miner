@@ -25,7 +25,7 @@ export function ActiveFilter({ filter, onRemoved }: Props) {
         Hapus filter
       </button>
       {remove.error && (
-        <span role="alert" className="text-red-800">
+        <span role="alert" className="text-danger-ink">
           {remove.error.message}
         </span>
       )}

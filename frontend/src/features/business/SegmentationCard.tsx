@@ -25,7 +25,7 @@ export function SegmentationCard({ segmentation }: { segmentation: Segmentation 
     <AnalysisCard title="Segmentasi" insight={insight}>
       {automation && (
         <div className="rounded-lg border-2 border-accent p-4">
-          <h3 className="mb-2 text-lg font-bold">Mesin atau manusia ({automation.column})</h3>
+          <h3 className="mb-2 text-lg font-semibold">Mesin atau manusia ({automation.column})</h3>
           <SegmentDetail column={automation} valueColumn={valueColumn} />
         </div>
       )}
@@ -49,7 +49,7 @@ export function SegmentationCard({ segmentation }: { segmentation: Segmentation 
       )}
       {skipped.length > 0 && (
         <div>
-          <h3 className="font-bold">Kolom yang tidak dibandingkan</h3>
+          <h3 className="font-semibold">Kolom yang tidak dibandingkan</h3>
           <ul aria-label="Kolom yang tidak dibandingkan" className="ml-5 list-disc text-muted">
             {skipped.map(({ name, note }) => (
               <li key={name}>{note}</li>
@@ -110,7 +110,7 @@ function SegmentDetail({ column, valueColumn }: DetailProps) {
           <select
             value={metricIndex}
             onChange={(event) => setMetricIndex(Number(event.target.value))}
-            className="rounded-md border border-line bg-white px-2 py-1 font-semibold"
+            className="rounded-md border border-line bg-surface px-2 py-1 font-semibold"
           >
             {metrics.map(({ name }, index) => (
               <option key={name} value={index}>
@@ -158,7 +158,7 @@ function SegmentTable({ column, valueColumn }: DetailProps) {
   return (
     <div className="overflow-auto rounded-md border border-line">
       <table aria-label={`Segmentasi ${column.column}`} className="w-full text-right tabular-nums">
-        <thead className="bg-slate-100 text-sm">
+        <thead className="bg-subtle text-sm">
           <tr>
             <th className="px-3 py-1.5 text-left">{column.column}</th>
             <th className="px-3 py-1.5">Case</th>
