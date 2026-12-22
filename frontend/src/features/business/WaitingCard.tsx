@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Waiting, WaitingTransition } from '../../api/types'
 import { formatInteger, formatPercent } from '../../lib/format'
 import { AnalysisCard } from './AnalysisCard'
+import { useTheme } from '../../lib/theme'
 import { heatColor, nameOf, sortTransitions, transitionId, type SortKey } from './processElements'
 import { ProcessGraph } from './ProcessGraph'
 
@@ -59,14 +60,15 @@ export function WaitingCard({ waiting }: { waiting: Waiting }) {
 }
 
 function TransitionTable({ transitions }: { transitions: WaitingTransition[] }) {
+  const { theme } = useTheme()
   const [sort, setSort] = useState<{ key: SortKey; descending: boolean }>({
     key: 'median',
     descending: true,
   })
   return (
-    <div className="max-h-96 overflow-auto rounded-md border border-line">
-      <table aria-label="Waktu tunggu per transisi" className="w-full text-right tabular-nums">
-        <thead className="sticky top-0 bg-subtle text-sm">
+    <div className="max-h-96 overflow-auto rounded-xl border border-line">
+      <table aria-label="Waktu tunggu per transisi" className="data-table text-right">
+        <thead>
           <tr>
             {(Object.keys(COLUMNS) as SortKey[]).map((key) => {
               const isActive = sort.key === key
@@ -76,7 +78,7 @@ function TransitionTable({ transitions }: { transitions: WaitingTransition[] }) 
                   aria-sort={
                     isActive ? (sort.descending ? 'descending' : 'ascending') : undefined
                   }
-                  className={`px-3 py-1.5 ${key === 'name' ? 'text-left' : ''}`}
+                  className={`${key === 'name' ? 'text-left' : ''}`}
                 >
                   <button
                     className="font-semibold hover:underline"
@@ -95,21 +97,21 @@ function TransitionTable({ transitions }: { transitions: WaitingTransition[] }) 
         </thead>
         <tbody>
           {sortTransitions(transitions, sort.key, sort.descending).map((transition) => (
-            <tr key={transitionId(transition)} className="border-t border-line">
-              <td className="px-3 py-1 text-left">
+            <tr key={transitionId(transition)}>
+              <td className="text-left">
                 <span
                   aria-hidden
                   className="mr-2 inline-block h-3 w-3 rounded-full"
-                  style={{ background: heatColor(transition.heat) }}
+                  style={{ background: heatColor(transition.heat, theme === 'dark') }}
                 />
                 {nameOf(transition)}
                 {!transition.frequent && <span className="text-sm text-muted"> (jarang)</span>}
               </td>
-              <td className="px-3 py-1">{formatInteger(transition.count)}</td>
-              <td className="px-3 py-1 whitespace-nowrap">{transition.median.text}</td>
-              <td className="px-3 py-1 whitespace-nowrap">{transition.p90.text}</td>
-              <td className="px-3 py-1 whitespace-nowrap">{transition.mean.text}</td>
-              <td className="px-3 py-1">{formatPercent(transition.share_of_time)}</td>
+              <td>{formatInteger(transition.count)}</td>
+              <td className="whitespace-nowrap">{transition.median.text}</td>
+              <td className="whitespace-nowrap">{transition.p90.text}</td>
+              <td className="whitespace-nowrap">{transition.mean.text}</td>
+              <td>{formatPercent(transition.share_of_time)}</td>
             </tr>
           ))}
         </tbody>

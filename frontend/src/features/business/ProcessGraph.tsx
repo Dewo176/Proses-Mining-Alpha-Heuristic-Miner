@@ -2,12 +2,13 @@ import type { Core, EdgeSingular } from 'cytoscape'
 import { useEffect, useRef, useState } from 'react'
 import type { Waiting } from '../../api/types'
 import { createGraph, fit, fitOnResize, layOut, ZoomButtons } from '../../components/graphView'
-import { hideCollidingLabels, STYLE } from '../../components/petriNetStyle'
+import { graphStyle, hideCollidingLabels, themePalette } from '../../components/petriNetStyle'
 import { formatInteger } from '../../lib/format'
+import { readToken, useTheme } from '../../lib/theme'
 import { heatColor, processElements, transitionId } from './processElements'
 
-const PROCESS_STYLE = [
-  ...STYLE,
+const processStyle = () => [
+  ...graphStyle(themePalette()),
   { selector: '.transition', style: { shape: 'round-rectangle', height: 140 } },
   {
     selector: 'edge',
@@ -18,7 +19,7 @@ const PROCESS_STYLE = [
     selector: 'edge.bottleneck',
     style: { width: 12, 'font-size': 26, 'font-weight': 800, 'text-margin-y': -28 },
   },
-] as unknown as typeof STYLE
+] as unknown as ReturnType<typeof graphStyle>
 
 const LAYOUT = {
   // Tanpa place di antaranya, jarak antarkotak harus memuat label arc.
@@ -39,9 +40,10 @@ export function ProcessGraph({ waiting, showRare }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const cyRef = useRef<Core | null>(null)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
+  const { theme } = useTheme()
 
   useEffect(() => {
-    const cy = createGraph(containerRef.current!, PROCESS_STYLE)
+    const cy = createGraph(containerRef.current!, processStyle())
     cyRef.current = cy
     cy.on('mouseover', 'edge', ({ target }) => {
       target.addClass('hovered')
@@ -63,12 +65,14 @@ export function ProcessGraph({ waiting, showRare }: Props) {
     const cy = cyRef.current
     if (!cy) return
     const shown = waiting.transitions.filter((t) => showRare || t.frequent)
+    // Gaya dan warna arc ikut tema; layout dihitung ulang supaya lengkungan arc tetap ada.
+    cy.style(processStyle())
     cy.elements().remove()
-    cy.add(processElements(waiting, shown))
+    cy.add(processElements(waiting, shown, { text: readToken('muted'), dark: theme === 'dark' }))
     layOut(cy, LAYOUT)
     hideCollidingLabels(cy)
     fit(cy)
-  }, [waiting, showRare])
+  }, [waiting, showRare, theme])
 
   const hovered = waiting.transitions.find((t) => transitionId(t) === hoveredId)
   // Urut dari median terlama.
@@ -78,7 +82,7 @@ export function ProcessGraph({ waiting, showRare }: Props) {
 
   return (
     <div
-      className={`relative overflow-hidden rounded-md border border-line ${showRare ? 'h-[30rem]' : 'h-72'}`}
+      className={`canvas-dots relative overflow-hidden rounded-xl border border-line ${showRare ? 'h-[30rem]' : 'h-72'}`}
     >
       <div
         ref={containerRef}
@@ -90,12 +94,12 @@ export function ProcessGraph({ waiting, showRare }: Props) {
       <div className="absolute top-2 left-2 flex gap-1.5 text-sm">
         <ZoomButtons graph={cyRef} />
       </div>
-      <div className="pointer-events-none absolute right-3 bottom-2 flex items-center gap-2 rounded bg-surface/90 px-1.5 text-sm">
+      <div className="pointer-events-none absolute right-3 bottom-2 flex items-center gap-2 rounded-md bg-surface/90 px-2 py-0.5 text-sm">
         <span>Cepat ({fastest.median.text})</span>
         <span
           className="h-2 w-32 rounded-full"
           style={{
-            background: `linear-gradient(to right, ${[0, 0.5, 1].map(heatColor).join(', ')})`,
+            background: `linear-gradient(to right, ${[0, 0.5, 1].map((heat) => heatColor(heat, theme === 'dark')).join(', ')})`,
           }}
         />
         <span>Lambat ({slowest.median.text})</span>

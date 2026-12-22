@@ -11,12 +11,20 @@ const HEAT_STOPS = [
   [185, 28, 28],
 ]
 
+/** Versi tema gelap: lebih terang, supaya garisnya tetap kontras di latar gelap. */
+const DARK_HEAT_STOPS = [
+  [74, 222, 128],
+  [250, 204, 21],
+  [248, 113, 113],
+]
+
 /** 0 (tercepat) menjadi hijau, 1 (terlambat) menjadi merah. */
-export function heatColor(heat: number): string {
-  const position = Math.min(1, Math.max(0, heat)) * (HEAT_STOPS.length - 1)
-  const index = Math.min(Math.floor(position), HEAT_STOPS.length - 2)
-  const mix = HEAT_STOPS[index].map((from, channel) =>
-    Math.round(from + (HEAT_STOPS[index + 1][channel] - from) * (position - index)),
+export function heatColor(heat: number, dark = false): string {
+  const stops = dark ? DARK_HEAT_STOPS : HEAT_STOPS
+  const position = Math.min(1, Math.max(0, heat)) * (stops.length - 1)
+  const index = Math.min(Math.floor(position), stops.length - 2)
+  const mix = stops[index].map((from, channel) =>
+    Math.round(from + (stops[index + 1][channel] - from) * (position - index)),
   )
   return `rgb(${mix.join(', ')})`
 }
@@ -29,6 +37,7 @@ export function transitionId({ source, target }: { source: string; target: strin
 export function processElements(
   { activities, bottlenecks }: Waiting,
   shown: WaitingTransition[],
+  colors: { text?: string; dark?: boolean } = {},
 ): ElementDefinition[] {
   const slowest = new Set(bottlenecks.map(transitionId))
   const maxCount = Math.max(1, ...shown.map((transition) => transition.count))
@@ -39,7 +48,7 @@ export function processElements(
         id: name,
         label: shorten(name),
         frequencyText: formatInteger(events),
-        frequencyImage: frequencyImage(formatInteger(events)),
+        frequencyImage: frequencyImage(formatInteger(events), colors.text),
       },
       classes: 'transition',
     })),
@@ -52,7 +61,7 @@ export function processElements(
         label: transition.median.text,
         count: transition.count,
         width: arcWidth(transition.count, maxCount),
-        color: heatColor(transition.heat),
+        color: heatColor(transition.heat, colors.dark),
       },
       classes: slowest.has(transitionId(transition)) ? 'bottleneck' : '',
     })),

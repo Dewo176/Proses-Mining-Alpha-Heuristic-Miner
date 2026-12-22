@@ -105,15 +105,15 @@ interface TableProps {
 
 function VariantTable({ items, selected, onSelect }: TableProps) {
   return (
-    <div className="max-h-96 overflow-auto rounded-md border border-line">
-      <table aria-label="Tabel varian" className="w-full text-right tabular-nums">
-        <thead className="sticky top-0 bg-subtle text-sm">
+    <div className="max-h-96 overflow-auto rounded-xl border border-line">
+      <table aria-label="Tabel varian" className="data-table text-right">
+        <thead>
           <tr>
-            <th className="px-3 py-1.5 text-left">Varian</th>
-            <th className="px-3 py-1.5">Case</th>
-            <th className="px-3 py-1.5">Persentase</th>
-            <th className="px-3 py-1.5">Kumulatif</th>
-            <th className="px-3 py-1.5">Median durasi</th>
+            <th className="text-left">Varian</th>
+            <th>Case</th>
+            <th>Persentase</th>
+            <th>Kumulatif</th>
+            <th>Median durasi</th>
           </tr>
         </thead>
         <tbody>
@@ -121,11 +121,11 @@ function VariantTable({ items, selected, onSelect }: TableProps) {
             <tr
               key={item.number}
               onClick={() => onSelect(item.number)}
-              className={`cursor-pointer border-t border-line ${
+              className={`cursor-pointer ${
                 item.number === selected ? 'bg-accent-soft' : 'hover:bg-subtle'
               }`}
             >
-              <td className="px-3 py-1 text-left">
+              <td className="text-left">
                 <button
                   aria-pressed={item.number === selected}
                   className="font-semibold whitespace-nowrap text-accent underline"
@@ -133,10 +133,10 @@ function VariantTable({ items, selected, onSelect }: TableProps) {
                   Varian {item.number}
                 </button>
               </td>
-              <td className="px-3 py-1">{formatInteger(item.cases)}</td>
-              <td className="px-3 py-1">{formatPercent(item.percentage)}</td>
-              <td className="px-3 py-1">{formatPercent(item.cumulative_percentage)}</td>
-              <td className="px-3 py-1 whitespace-nowrap">{item.median_duration.text}</td>
+              <td>{formatInteger(item.cases)}</td>
+              <td>{formatPercent(item.percentage)}</td>
+              <td>{formatPercent(item.cumulative_percentage)}</td>
+              <td className="whitespace-nowrap">{item.median_duration.text}</td>
             </tr>
           ))}
         </tbody>

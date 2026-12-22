@@ -73,10 +73,10 @@ function FilterForm({ sourceId, options, current, onApplied, onClose }: FormProp
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4">
+    <form onSubmit={submit} className="space-y-6">
       <fieldset>
         <legend className="font-semibold">Tanggal case dimulai</legend>
-        <div className="mt-1 flex flex-wrap gap-4">
+        <div className="mt-2 flex flex-wrap gap-4">
           <DateInput label="Dari" value={startDate} options={options} onChange={setStartDate} />
           <DateInput label="Sampai" value={endDate} options={options} onChange={setEndDate} />
         </div>
@@ -87,9 +87,12 @@ function FilterForm({ sourceId, options, current, onApplied, onClose }: FormProp
             {column}
             {!values[column] && <span className="font-normal text-muted"> (semua)</span>}
           </legend>
-          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+          <div className="mt-2 flex flex-wrap gap-2">
             {choices.map(({ value, cases }) => (
-              <label key={value} className="flex items-center gap-1.5">
+              <label
+                key={value}
+                className="flex cursor-pointer items-center gap-2 rounded-full border border-line px-3 py-1 transition-colors hover:bg-subtle has-[:checked]:border-accent has-[:checked]:bg-accent-soft"
+              >
                 <input
                   type="checkbox"
                   checked={values[column]?.includes(value) ?? false}
@@ -141,7 +144,7 @@ function DateInput({ label, value, options, onChange }: DateProps) {
         min={options.start_date}
         max={options.end_date}
         onChange={(event) => onChange(event.target.value)}
-        className="rounded-md border border-line px-2 py-1.5"
+        className="h-9 rounded-lg border border-line-strong bg-surface px-2.5"
       />
     </label>
   )

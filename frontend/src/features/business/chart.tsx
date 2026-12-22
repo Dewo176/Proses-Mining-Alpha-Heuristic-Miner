@@ -13,10 +13,11 @@ export interface ChartColors {
 
 /** Warna grafik dari token tema; ikut berubah saat tema diganti. */
 export function useChartColors(): ChartColors & { tick: { fill: string; fontSize: number } } {
-  useTheme()
+  const { theme } = useTheme()
   const colors = {
     mark: readToken('accent'),
-    markSoft: readToken('accent-soft'),
+    // Batang yang tidak dipilih: indigo yang lebih pudar, tetap terlihat di kedua tema.
+    markSoft: theme === 'dark' ? '#3730a3' : '#a5b4fc',
     grid: readToken('line'),
     axis: readToken('line-strong'),
     text: readToken('muted'),

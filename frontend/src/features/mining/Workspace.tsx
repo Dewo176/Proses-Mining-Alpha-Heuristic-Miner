@@ -214,24 +214,27 @@ export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
         actions={<MethodSwitch method={method} onChange={changeMethod} />}
       >
         {exportError}
-        <div className="card max-w-2xl p-6">
-          <ExportForm
-            key={method}
-            methodName={METHODS[method]}
-            withBusiness={false}
-            disabled={!canExport}
-            onExport={startExport}
-          />
-          {report.isPending && (
-            <p role="status" className="mt-4 text-sm text-muted">
-              Membuat PDF...
-            </p>
-          )}
-          {!result && query.isFetching && (
-            <p role="status" className="mt-4 text-sm text-muted">
-              Menghitung {METHODS[method]} dulu...
-            </p>
-          )}
+        <div className="grid max-w-5xl items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="card p-6">
+            <ExportForm
+              key={method}
+              methodName={METHODS[method]}
+              withBusiness={false}
+              disabled={!canExport}
+              onExport={startExport}
+            />
+            {report.isPending && (
+              <p role="status" className="mt-4 text-sm text-muted">
+                Membuat PDF...
+              </p>
+            )}
+            {!result && query.isFetching && (
+              <p role="status" className="mt-4 text-sm text-muted">
+                Menghitung {METHODS[method]} dulu...
+              </p>
+            )}
+          </div>
+          <ReportContents />
         </div>
       </Page>
     ),
@@ -300,4 +303,36 @@ function Page({ crumbs, title, actions, children }: PageProps) {
 function errorsOf(error: Error): string[] {
   if (error instanceof ApiError) return error.body.errors
   return ['Gambar petri net tidak bisa dibuat. Muat ulang halaman, lalu coba lagi.']
+}
+
+/** Urutan bagian laporan, sama dengan yang disusun backend (`export/pdf.py`). */
+const REPORT_PARTS = [
+  ['Halaman judul', 'nama dataset, metode, jumlah event, case, aktivitas, varian, dan filter'],
+  ['Peringatan', 'peringatan data dan keterbatasan algoritma, bila ada'],
+  ['Ringkasan analisis bisnis', 'hanya bila dicentang'],
+  ['Petri net', 'gambar dari layar beserta tabel alias aktivitas'],
+  ['Langkah perhitungan', 'setiap langkah lengkap dengan rumus dan tabelnya'],
+]
+
+function ReportContents() {
+  return (
+    <section aria-labelledby="isi-laporan" className="card p-6">
+      <h3 id="isi-laporan" className="font-semibold">
+        Isi laporan
+      </h3>
+      <ol className="mt-4 space-y-3">
+        {REPORT_PARTS.map(([title, detail], index) => (
+          <li key={title} className="flex gap-3">
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-subtle text-xs font-semibold text-muted">
+              {index + 1}
+            </span>
+            <span>
+              <span className="block text-sm font-semibold">{title}</span>
+              <span className="block text-sm text-muted">{detail}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
 }

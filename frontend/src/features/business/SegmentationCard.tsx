@@ -111,7 +111,7 @@ function SegmentDetail({ column, valueColumn }: DetailProps) {
           <select
             value={metricIndex}
             onChange={(event) => setMetricIndex(Number(event.target.value))}
-            className="rounded-md border border-line bg-surface px-2 py-1 font-semibold"
+            className="h-9 rounded-lg border border-line-strong bg-surface px-2.5 font-semibold"
           >
             {metrics.map(({ name }, index) => (
               <option key={name} value={index}>
@@ -157,26 +157,26 @@ function SegmentDetail({ column, valueColumn }: DetailProps) {
 
 function SegmentTable({ column, valueColumn }: DetailProps) {
   return (
-    <div className="overflow-auto rounded-md border border-line">
-      <table aria-label={`Segmentasi ${column.column}`} className="w-full text-right tabular-nums">
-        <thead className="bg-subtle text-sm">
+    <div className="overflow-auto rounded-xl border border-line">
+      <table aria-label={`Segmentasi ${column.column}`} className="data-table text-right">
+        <thead>
           <tr>
-            <th className="px-3 py-1.5 text-left">{column.column}</th>
-            <th className="px-3 py-1.5">Case</th>
-            <th className="px-3 py-1.5">Median durasi</th>
-            <th className="px-3 py-1.5">Ikut varian utama</th>
-            {valueColumn && <th className="px-3 py-1.5">Rata-rata {valueColumn}</th>}
+            <th className="text-left">{column.column}</th>
+            <th>Case</th>
+            <th>Median durasi</th>
+            <th>Ikut varian utama</th>
+            {valueColumn && <th>Rata-rata {valueColumn}</th>}
           </tr>
         </thead>
         <tbody>
           {column.segments.map((segment) => (
-            <tr key={segment.value} className="border-t border-line">
-              <td className="px-3 py-1 text-left font-semibold">{segment.value}</td>
-              <td className="px-3 py-1">{formatInteger(segment.cases)}</td>
-              <td className="px-3 py-1 whitespace-nowrap">{segment.median_duration.text}</td>
-              <td className="px-3 py-1">{formatPercent(segment.main_variant_percentage)}</td>
+            <tr key={segment.value}>
+              <td className="text-left font-semibold">{segment.value}</td>
+              <td>{formatInteger(segment.cases)}</td>
+              <td className="whitespace-nowrap">{segment.median_duration.text}</td>
+              <td>{formatPercent(segment.main_variant_percentage)}</td>
               {valueColumn && (
-                <td className="px-3 py-1">
+                <td>
                   {segment.mean_value === null ? '–' : formatInteger(segment.mean_value)}
                 </td>
               )}

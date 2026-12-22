@@ -223,6 +223,34 @@
   .btn-primary {
     @apply inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-transparent bg-[#4f46e5] px-4 text-sm font-semibold whitespace-nowrap text-white transition-colors hover:bg-[#4338ca] disabled:pointer-events-none disabled:opacity-50;
   }
+  /* Tabel data: header lengket, baris berselang warna tipis, hover per baris.
+     :where() membuat aturan ini mudah ditimpa utility per baris atau per sel. */
+  .data-table {
+    width: 100%;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .data-table :where(thead th) {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--subtle);
+    color: var(--muted);
+    font-weight: 600;
+    padding: 8px 12px;
+  }
+  .data-table :where(tbody tr) {
+    border-top: 1px solid var(--line);
+  }
+  .data-table :where(tbody tr:nth-child(even)) {
+    background: var(--zebra);
+  }
+  .data-table :where(tbody tr:hover) {
+    background: var(--subtle);
+  }
+  .data-table :where(tbody td) {
+    padding: 8px 12px;
+  }
   /* Pola titik halus untuk latar kanvas graf. */
   .canvas-dots {
     background-color: var(--surface);

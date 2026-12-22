@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import type { CaseFilter, DeviationCategory, Deviations, Risk } from '../../api/types'
+import { Badge } from '../../components/ui/badge'
+import { EmptyState } from '../../components/ui/empty-state'
 import { formatInteger, formatPercent } from '../../lib/format'
 import { AnalysisCard } from './AnalysisCard'
 import { CaseTable } from './CaseTable'
 
-const RISKS: Record<Risk, { label: string; className: string }> = {
-  high: { label: '▲ Tinggi', className: 'bg-danger-soft text-danger-ink' },
-  medium: { label: '◆ Sedang', className: 'bg-warning-soft text-warning-ink' },
-  unrated: { label: 'Belum dinilai', className: 'bg-subtle text-muted' },
+const RISKS: Record<Risk, { label: string; tone: 'danger' | 'warning' | 'neutral' }> = {
+  high: { label: '▲ Tinggi', tone: 'danger' },
+  medium: { label: '◆ Sedang', tone: 'warning' },
+  unrated: { label: 'Belum dinilai', tone: 'neutral' },
 }
 
 interface Props {
@@ -30,17 +32,24 @@ export function DeviationsCard({ datasetId, deviations }: Props) {
       insight={deviations.insight}
       note={hasCases ? deviations.note : null}
     >
+      {!hasCases && (
+        <EmptyState
+          title="Tidak ada case menyimpang"
+          description="Semua case mengikuti varian utama, jadi tidak ada yang perlu diperiksa di sini."
+          className="rounded-xl border border-dashed border-line-strong"
+        />
+      )}
       {hasCases && (
-        <div className="overflow-auto rounded-md border border-line">
-          <table aria-label="Jenis penyimpangan" className="w-full text-right tabular-nums">
-            <thead className="bg-subtle text-sm">
+        <div className="overflow-auto rounded-xl border border-line">
+          <table aria-label="Jenis penyimpangan" className="data-table text-right">
+            <thead>
               <tr>
-                <th className="px-3 py-1.5 text-left">Risiko</th>
-                <th className="px-3 py-1.5 text-left">Jenis penyimpangan</th>
-                <th className="px-3 py-1.5">Case</th>
-                <th className="px-3 py-1.5">Persentase</th>
-                {valueColumn && <th className="px-3 py-1.5">Total {valueColumn}</th>}
-                <th className="px-3 py-1.5" />
+                <th className="text-left">Risiko</th>
+                <th className="text-left">Jenis penyimpangan</th>
+                <th>Case</th>
+                <th>Persentase</th>
+                {valueColumn && <th>Total {valueColumn}</th>}
+                <th />
               </tr>
             </thead>
             <tbody>
@@ -82,22 +91,20 @@ interface RowProps {
 function CategoryRow({ category, isSelected, onToggle }: RowProps) {
   const { risk, label, explanation, cases, percentage, affected_value: value } = category
   return (
-    <tr className={`border-t border-line ${isSelected ? 'bg-accent-soft' : ''}`}>
-      <td className="px-3 py-1.5 text-left">
-        <span
-          className={`rounded-full px-2.5 py-0.5 text-sm font-semibold whitespace-nowrap ${RISKS[risk].className}`}
-        >
+    <tr className={isSelected ? 'bg-accent-soft' : undefined}>
+      <td className="text-left">
+        <Badge tone={RISKS[risk].tone} className="text-sm">
           {RISKS[risk].label}
-        </span>
+        </Badge>
       </td>
-      <td className="px-3 py-1.5 text-left">
+      <td className="text-left">
         <strong>{label}</strong>
         <span className="block text-sm text-muted">{explanation}</span>
       </td>
-      <td className="px-3 py-1.5">{formatInteger(cases)}</td>
-      <td className="px-3 py-1.5">{formatPercent(percentage)}</td>
-      {value !== null && <td className="px-3 py-1.5">{formatInteger(value)}</td>}
-      <td className="px-3 py-1.5">
+      <td>{formatInteger(cases)}</td>
+      <td>{formatPercent(percentage)}</td>
+      {value !== null && <td>{formatInteger(value)}</td>}
+      <td>
         <button
           className="font-semibold whitespace-nowrap text-accent underline"
           aria-pressed={isSelected}

@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
+import { SearchX } from 'lucide-react'
 import { useState } from 'react'
 import { downloadCasesCsv, getDeviatingCases } from '../../api/client'
 import type { CaseFilter, DeviationCategory } from '../../api/types'
@@ -45,7 +46,7 @@ export function CaseTable({ datasetId, categories, filter, onFilterChange }: Pro
           <select
             value={filter.category}
             onChange={(event) => onFilterChange({ ...filter, category: event.target.value })}
-            className="max-w-96 rounded-md border border-line bg-surface px-2 py-1.5"
+            className="max-w-96 h-9 rounded-lg border border-line-strong bg-surface px-2.5"
           >
             <option value="">Semua jenis</option>
             {categories.map(({ id, label }) => (
@@ -62,7 +63,7 @@ export function CaseTable({ datasetId, categories, filter, onFilterChange }: Pro
             value={filter.search}
             onChange={(event) => onFilterChange({ ...filter, search: event.target.value })}
             placeholder="case id atau isi kolom"
-            className="w-64 rounded-md border border-line bg-surface px-2 py-1.5"
+            className="w-64 h-9 rounded-lg border border-line-strong bg-surface px-2.5"
           />
         </label>
         <button
@@ -78,13 +79,13 @@ export function CaseTable({ datasetId, categories, filter, onFilterChange }: Pro
         <>
           <div
             aria-busy={cases.isPlaceholderData}
-            className="overflow-auto rounded-md border border-line"
+            className="overflow-auto rounded-xl border border-line"
           >
-            <table aria-label="Daftar case menyimpang" className="w-full text-left text-sm">
-              <thead className="bg-subtle">
+            <table aria-label="Daftar case menyimpang" className="data-table text-left">
+              <thead>
                 <tr>
                   {cases.data.columns.map((column) => (
-                    <th key={column} className="px-3 py-1.5 whitespace-nowrap">
+                    <th key={column} className="whitespace-nowrap">
                       {column}
                     </th>
                   ))}
@@ -92,11 +93,11 @@ export function CaseTable({ datasetId, categories, filter, onFilterChange }: Pro
               </thead>
               <tbody>
                 {cases.data.rows.map((row) => (
-                  <tr key={row[0]} className="border-t border-line align-top">
+                  <tr key={row[0]} className="align-top">
                     {row.map((cell, index) => (
                       <td
                         key={index}
-                        className={`px-3 py-1 ${index === 1 ? 'min-w-72' : 'whitespace-nowrap'}`}
+                        className={`${index === 1 ? 'min-w-72' : 'whitespace-nowrap'}`}
                       >
                         {cell}
                       </td>
@@ -106,7 +107,10 @@ export function CaseTable({ datasetId, categories, filter, onFilterChange }: Pro
               </tbody>
             </table>
             {total === 0 && (
-              <p className="px-3 py-6 text-center text-muted">Tidak ada case yang cocok.</p>
+              <p className="flex flex-col items-center gap-2 px-3 py-8 text-center text-muted">
+                <SearchX aria-hidden className="size-6" />
+                Tidak ada case yang cocok.
+              </p>
             )}
           </div>
           <div className="mt-2 flex items-center gap-3">
