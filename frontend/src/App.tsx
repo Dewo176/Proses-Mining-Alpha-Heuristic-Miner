@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { ApiError, filterDataset, getDataset, loadSource } from './api/client'
 import type { Dataset } from './api/types'
 import { Dialog } from './components/Dialog'
+import { toast } from './components/ui/toaster'
 import { ErrorPanel } from './components/ErrorPanel'
 import { Workspace } from './features/mining/Workspace'
 import { describeProblem, RecoveryPanel } from './features/recovery/RecoveryPanel'
@@ -28,6 +29,7 @@ export function App() {
         return
       }
       openDataset(recovered)
+      toast.success('Dataset dimuat ulang', { description: recovered.filename })
       // Dataset yang sama: cukup ulangi permintaan yang tadi gagal.
       queryClient.refetchQueries({
         type: 'active',
@@ -59,7 +61,19 @@ export function App() {
     recovery.reset()
   }
 
-  if (session === null) return <UploadPage notice={notice} onReady={openDataset} />
+  if (session === null) {
+    return (
+      <UploadPage
+        notice={notice}
+        onReady={(ready, source) => {
+          openDataset(ready, source)
+          toast.success(`${ready.filename} dimuat`, {
+            description: `${ready.summary.num_cases.toLocaleString('id-ID')} case siap dianalisis`,
+          })
+        }}
+      />
+    )
+  }
 
   const panel = (shown: ApiError) => (
     <RecoveryPanel

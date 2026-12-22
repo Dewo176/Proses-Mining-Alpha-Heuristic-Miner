@@ -1,4 +1,4 @@
-import { expect, test as base } from '@playwright/test'
+import { expect, test as base, type Page } from '@playwright/test'
 
 export * from '@playwright/test'
 
@@ -19,3 +19,11 @@ export const test = base.extend<{ noInternet: void }>({
     { auto: true },
   ],
 })
+
+/** Pindah halaman lewat sidebar. */
+export async function goTo(page: Page, name: string) {
+  await page
+    .getByRole('navigation', { name: 'Navigasi utama' })
+    .getByRole('button', { name, exact: true })
+    .click()
+}

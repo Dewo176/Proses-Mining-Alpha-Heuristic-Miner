@@ -14,6 +14,8 @@ interface Props {
   highlight?: Highlight
   /** Elemen pada peringatan struktural digambar dengan garis putus-putus oranye. */
   warnings: MinerWarning[]
+  /** Warna sorotan mengikuti metode. */
+  method?: 'alpha' | 'heuristic'
   /** Nama file PNG, tanpa ekstensi. */
   exportName: string
 }

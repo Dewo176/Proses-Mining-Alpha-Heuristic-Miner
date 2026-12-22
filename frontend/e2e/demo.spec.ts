@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import path from 'node:path'
-import { expect, test, type Page } from './test'
+import { expect, test, type Page, goTo } from './test'
 
 const PYTHON = path.resolve('../backend/.venv/Scripts/python.exe')
 const net = (page: Page) => page.getByTestId('petri-net')
@@ -157,7 +157,7 @@ test('file dari pengguna dimuat ulang dari memori browser', async ({ page }) => 
 
   await backend.stop()
   await backend.start()
-  await page.getByRole('tab', { name: 'Analisis bisnis' }).click()
+  await goTo(page, 'Analisis bisnis')
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('Dataset hilang dari memori server')
   await dialog.getByRole('button', { name: 'Muat ulang dataset' }).click()

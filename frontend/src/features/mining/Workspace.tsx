@@ -1,33 +1,32 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { motion } from 'framer-motion'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ApiError, exportPdf, mineAlpha, mineHeuristic } from '../../api/client'
 import type { Dataset, HeuristicSettings, MinerResult } from '../../api/types'
 import { ErrorPanel } from '../../components/ErrorPanel'
-import { HeaderButton, ICONS } from '../../components/HeaderButton'
 import { renderForPdf } from '../../components/petriNetExport'
 import { PetriNetView } from '../../components/PetriNetView'
 import { StepViewer } from '../../components/StepViewer'
-import { SummaryChips } from '../../components/SummaryChips'
+import { Button } from '../../components/ui/button'
+import { toast } from '../../components/ui/toaster'
 import { WarningPanel } from '../../components/WarningPanel'
 import { downloadBlob } from '../../lib/download'
 import { useDebouncedValue } from '../../lib/useDebouncedValue'
-import { ActiveFilter } from '../filter/ActiveFilter'
+import { EvaluationCard } from '../business/EvaluationCard'
+import { DatasetDetails } from '../dataset/DatasetDetails'
 import { FilterDialog } from '../filter/FilterDialog'
-import { ExportDialog } from './ExportDialog'
+import { Breadcrumb } from '../shell/Breadcrumb'
+import { type Section } from '../shell/sections'
+import { Sidebar } from '../shell/Sidebar'
+import { TopBar } from '../shell/TopBar'
+import { ExportDialog, ExportForm } from './ExportDialog'
+import { METHODS, MethodSwitch, type Method } from './MethodSwitch'
 import { ParameterPanel } from './ParameterPanel'
+import { PetriNetSkeleton } from './PetriNetSkeleton'
 
 // Dipisah karena pustaka grafiknya cukup besar; dimuat di belakang layar.
 const loadBusinessAnalysis = () => import('../business/BusinessAnalysis')
 const BusinessAnalysis = lazy(loadBusinessAnalysis)
-
-type Method = MinerResult['algorithm']
-type Tab = 'model' | 'business'
-
-const METHODS: Record<Method, string> = { alpha: 'Alpha Miner', heuristic: 'Heuristic Miner' }
-const TABS: Record<Tab, string> = {
-  model: 'Petri net & langkah',
-  business: 'Analisis bisnis',
-}
 
 interface ExportJob {
   result: MinerResult
@@ -42,7 +41,7 @@ interface Props {
 }
 
 export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
-  const [tab, setTab] = useState<Tab>('model')
+  const [section, setSection] = useState<Section>('discovery')
   const [method, setMethod] = useState<Method>('alpha')
   const [overrides, setOverrides] = useState<Partial<HeuristicSettings>>({})
   const [stepIndex, setStepIndex] = useState(0)
@@ -81,10 +80,14 @@ export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
         renderForPdf(result.petri_net, result.warnings),
         includeBusiness,
       ),
-    onSuccess: ({ blob, filename }) => downloadBlob(blob, filename),
+    onSuccess: ({ blob, filename }) => {
+      downloadBlob(blob, filename)
+      toast.success('PDF berhasil dibuat', { description: filename })
+    },
   })
   // Selama slider digeser, gambar di layar belum sesuai dengan parameternya.
   const isSettled = !query.isFetching && (method === 'alpha' || settings === overrides)
+  const canExport = Boolean(result) && isSettled && !report.isPending
 
   // Jumlah langkah bisa berubah bila perhitungan dihentikan batas pengaman.
   const activeIndex = result ? Math.min(stepIndex, result.steps.length - 1) : 0
@@ -115,153 +118,184 @@ export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
     netRef.current?.scrollIntoView({ block: 'nearest' })
   }
 
-  return (
-    <>
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-[1800px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
-          <h1 className="text-lg font-semibold [overflow-wrap:anywhere]">{dataset.filename}</h1>
-          <SummaryChips summary={dataset.summary} />
-          <div className="ml-auto flex gap-2">
-            <HeaderButton icon={ICONS.filter} label="Filter" onClick={() => setDialog('filter')} />
-            <HeaderButton
-              primary
-              icon={ICONS.pdf}
-              label={report.isPending ? 'Membuat PDF...' : 'Ekspor PDF'}
-              disabled={!result || !isSettled || report.isPending}
-              onClick={() => setDialog('export')}
-            />
-            <HeaderButton icon={ICONS.dataset} label="Ganti dataset" onClick={onChangeDataset} />
+  function startExport(includeBusiness: boolean) {
+    setDialog(null)
+    if (result) report.mutate({ result, includeBusiness })
+  }
+
+  const exportError = report.error && (
+    <ErrorPanel title="Ekspor PDF gagal" errors={errorsOf(report.error)} />
+  )
+
+  const pages: Record<Section, ReactNode> = {
+    dataset: (
+      <Page crumbs={['Dataset', dataset.filename]} title="Dataset">
+        <div className="card space-y-6 p-6">
+          <DatasetDetails dataset={dataset} />
+          <div className="flex flex-wrap gap-2 border-t border-line pt-6">
+            <Button onClick={() => setDialog('filter')}>Filter dataset</Button>
+            <Button onClick={onChangeDataset}>Ganti dataset</Button>
           </div>
-          {dataset.filter && (
-            <div className="w-full">
-              <ActiveFilter filter={dataset.filter} onRemoved={openDataset} />
+        </div>
+      </Page>
+    ),
+    discovery: (
+      <Page
+        crumbs={['Penemuan proses', METHODS[method]]}
+        title="Penemuan proses"
+        actions={<MethodSwitch method={method} onChange={changeMethod} />}
+      >
+        {exportError}
+        {method === 'heuristic' && heuristic.data && (
+          <ParameterPanel
+            overrides={overrides}
+            onChange={setOverrides}
+            used={heuristic.data.parameters}
+            numCases={dataset.summary.num_cases}
+          />
+        )}
+        {query.error && (
+          <ErrorPanel title="Perhitungan gagal" errors={[query.error.message]}>
+            <Button className="mt-3" onClick={() => query.refetch()}>
+              Coba lagi
+            </Button>
+          </ErrorPanel>
+        )}
+        {!result && query.isFetching && <PetriNetSkeleton label={`Menghitung ${METHODS[method]}...`} />}
+        {result && (
+          <div aria-busy={query.isPlaceholderData} className="space-y-4">
+            <WarningPanel
+              key={method}
+              autoCollapse
+              warnings={result.warnings}
+              selected={selectedWarning}
+              onSelect={toggleWarning}
+            />
+            {/* Menempel di atas supaya sorotan tetap terlihat saat membaca langkah. */}
+            <div
+              ref={netRef}
+              className={`z-10 h-[55vh] min-h-80 bg-background ${showAll ? '' : 'tall:sticky tall:top-0'}`}
+            >
+              <PetriNetView
+                net={result.petri_net}
+                method={method}
+                highlight={warning?.related ?? stepHighlight}
+                warnings={result.warnings}
+                exportName={`petri-net-${method}`}
+              />
             </div>
+            <StepViewer
+              steps={result.steps}
+              activeIndex={activeIndex}
+              onActiveIndexChange={changeStep}
+              showAll={showAll}
+              onShowAllChange={setShowAll}
+            />
+          </div>
+        )}
+      </Page>
+    ),
+    comparison: (
+      <Page crumbs={['Perbandingan model']} title="Perbandingan model">
+        <EvaluationCard datasetId={id} settings={settings} />
+      </Page>
+    ),
+    business: (
+      <Page crumbs={['Analisis bisnis']} title="Analisis bisnis">
+        <Suspense fallback={<p role="status">Membuka analisis bisnis...</p>}>
+          <BusinessAnalysis key={id} datasetId={id} />
+        </Suspense>
+      </Page>
+    ),
+    export: (
+      <Page
+        crumbs={['Ekspor', METHODS[method]]}
+        title="Ekspor PDF"
+        actions={<MethodSwitch method={method} onChange={changeMethod} />}
+      >
+        {exportError}
+        <div className="card max-w-2xl p-6">
+          <ExportForm
+            key={method}
+            methodName={METHODS[method]}
+            withBusiness={false}
+            disabled={!canExport}
+            onExport={startExport}
+          />
+          {report.isPending && (
+            <p role="status" className="mt-4 text-sm text-muted">
+              Membuat PDF...
+            </p>
+          )}
+          {!result && query.isFetching && (
+            <p role="status" className="mt-4 text-sm text-muted">
+              Menghitung {METHODS[method]} dulu...
+            </p>
           )}
         </div>
-      </header>
+      </Page>
+    ),
+  }
+
+  return (
+    <div className="flex min-h-screen">
+      <Sidebar section={section} onNavigate={setSection} onChangeDataset={onChangeDataset} />
+      <div className="min-w-0 flex-1">
+        <TopBar
+          dataset={dataset}
+          exportLabel={report.isPending ? 'Membuat PDF...' : 'Ekspor PDF'}
+          exportDisabled={!canExport}
+          onFilter={() => setDialog('filter')}
+          onExport={() => setDialog('export')}
+          onFilterRemoved={openDataset}
+        />
+        <motion.main
+          key={section}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.18, ease: 'easeOut' }}
+          className="mx-auto max-w-[1600px] px-6 py-6"
+        >
+          {pages[section]}
+        </motion.main>
+      </div>
       {dialog === 'filter' && (
         <FilterDialog dataset={dataset} onApplied={openDataset} onClose={() => setDialog(null)} />
       )}
       {dialog === 'export' && result && (
         <ExportDialog
           methodName={METHODS[method]}
-          withBusiness={tab === 'business'}
-          onExport={(includeBusiness) => {
-            setDialog(null)
-            report.mutate({ result, includeBusiness })
-          }}
+          withBusiness={section === 'business'}
+          onExport={startExport}
           onClose={() => setDialog(null)}
         />
       )}
-
-      <main className="mx-auto max-w-[1800px] space-y-3 px-4 py-3">
-        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line">
-          <div role="tablist" className="flex gap-1">
-            {(Object.keys(TABS) as Tab[]).map((name) => (
-              <button
-                key={name}
-                role="tab"
-                aria-selected={tab === name}
-                onClick={() => setTab(name)}
-                className={`-mb-px border-b-4 px-3 py-1.5 font-semibold ${
-                  tab === name
-                    ? 'border-accent text-accent'
-                    : 'border-transparent text-muted hover:text-ink'
-                }`}
-              >
-                {TABS[name]}
-              </button>
-            ))}
-          </div>
-          {tab === 'model' && (
-            <div
-              role="group"
-              aria-label="Metode"
-              className="mb-2 flex rounded-lg bg-subtle p-1"
-            >
-              {(Object.keys(METHODS) as Method[]).map((name) => (
-                <button
-                  key={name}
-                  aria-pressed={method === name}
-                  onClick={() => changeMethod(name)}
-                  className={`rounded-md px-4 py-1 font-semibold ${
-                    method === name ? 'bg-accent text-white' : 'hover:bg-subtle'
-                  }`}
-                >
-                  {METHODS[name]}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {report.error && (
-          <ErrorPanel title="Ekspor PDF gagal" errors={errorsOf(report.error)} />
-        )}
-        {tab === 'business' ? (
-          <div role="tabpanel">
-            <Suspense fallback={<p role="status">Membuka analisis bisnis...</p>}>
-              <BusinessAnalysis key={id} datasetId={id} settings={settings} />
-            </Suspense>
-          </div>
-        ) : (
-          <div role="tabpanel" className="space-y-3">
-            {method === 'heuristic' && heuristic.data && (
-              <ParameterPanel
-                overrides={overrides}
-                onChange={setOverrides}
-                used={heuristic.data.parameters}
-                numCases={dataset.summary.num_cases}
-              />
-            )}
-            {query.error && (
-              <ErrorPanel title="Perhitungan gagal" errors={[query.error.message]}>
-                <button className="btn mt-3" onClick={() => query.refetch()}>
-                  Coba lagi
-                </button>
-              </ErrorPanel>
-            )}
-            {!result && query.isFetching && (
-              <p role="status" className="card px-6 py-16 text-center text-lg">
-                Menghitung {METHODS[method]}...
-              </p>
-            )}
-            {result && (
-              <div aria-busy={query.isPlaceholderData} className="space-y-3">
-                <WarningPanel
-                  key={method}
-                  autoCollapse
-                  warnings={result.warnings}
-                  selected={selectedWarning}
-                  onSelect={toggleWarning}
-                />
-                {/* Menempel di atas supaya sorotan tetap terlihat saat membaca langkah. */}
-                <div
-                  ref={netRef}
-                  className={`z-10 h-[55vh] min-h-80 bg-canvas ${showAll ? '' : 'tall:sticky tall:top-0'}`}
-                >
-                  <PetriNetView
-                    net={result.petri_net}
-                    highlight={warning?.related ?? stepHighlight}
-                    warnings={result.warnings}
-                    exportName={`petri-net-${method}`}
-                  />
-                </div>
-                <StepViewer
-                  steps={result.steps}
-                  activeIndex={activeIndex}
-                  onActiveIndexChange={changeStep}
-                  showAll={showAll}
-                  onShowAllChange={setShowAll}
-                />
-              </div>
-            )}
-          </div>
-        )}
-      </main>
-    </>
+    </div>
   )
 }
+
+interface PageProps {
+  crumbs: string[]
+  title: string
+  actions?: ReactNode
+  children: ReactNode
+}
+
+function Page({ crumbs, title, actions, children }: PageProps) {
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <Breadcrumb items={crumbs} />
+          <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
+        </div>
+        {actions}
+      </div>
+      {children}
+    </div>
+  )
+}
+
 
 function errorsOf(error: Error): string[] {
   if (error instanceof ApiError) return error.body.errors

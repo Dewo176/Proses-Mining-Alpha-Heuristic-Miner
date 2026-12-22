@@ -2,7 +2,7 @@ import type { Core, NodeSingular } from 'cytoscape'
 import { execFileSync } from 'node:child_process'
 import { statSync } from 'node:fs'
 import path from 'node:path'
-import { expect, test, type Locator, type Page } from './test'
+import { expect, test, type Locator, type Page, goTo } from './test'
 
 const DATASET = path.resolve('../backend/data/Insurance_claims_event_log.csv')
 
@@ -199,7 +199,7 @@ test('alur demo: upload, Alpha Miner, lalu Heuristic Miner', async ({ page }) =>
   // Refresh tidak menghilangkan dataset
   await page.reload()
   await expect(page.getByLabel('Ringkasan dataset')).toContainText('180.000 event')
-  await page.getByRole('tab', { name: 'Analisis bisnis' }).click()
+  await goTo(page, 'Analisis bisnis')
   await expect(page.getByRole('region', { name: 'Ringkasan KPI' })).toBeVisible()
 
   expect(problems).toEqual([])

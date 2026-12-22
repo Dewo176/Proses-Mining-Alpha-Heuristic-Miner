@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { expect, test, type Page } from './test'
+import { expect, test, type Page, goTo } from './test'
 
 const DATASET = path.resolve('../backend/data/Insurance_claims_event_log.csv')
 
@@ -11,7 +11,7 @@ async function openBusinessTab(page: Page) {
   await page.goto('/')
   await page.locator('input[type=file]').setInputFiles(DATASET)
   await page.getByRole('button', { name: 'Lanjut ke analisis' }).click({ timeout: 60_000 })
-  await page.getByRole('tab', { name: 'Analisis bisnis' }).click()
+  await goTo(page, 'Analisis bisnis')
   await expect(card(page, 'Ringkasan KPI')).toBeVisible({ timeout: 30_000 })
 }
 
@@ -142,6 +142,7 @@ const comparison = 'Perbandingan Alpha dan Heuristic'
 test('perbandingan model memakai parameter di slider', async ({ page }) => {
   const problems = watchProblems(page)
   await openBusinessTab(page)
+  await goTo(page, 'Perbandingan model')
   const evaluation = card(page, comparison)
   const rows = evaluation.getByRole('table').getByRole('row')
   await expect(evaluation).toContainText('dihitung dengan pm4py', { timeout: 40_000 })
@@ -150,10 +151,10 @@ test('perbandingan model memakai parameter di slider', async ({ page }) => {
   await expect(rows.nth(3)).toContainText('Slider masih di nilai default.')
   await expect(evaluation).toContainText('Heuristic Miner (default) lebih layak dipakai')
 
-  await page.getByRole('tab', { name: 'Petri net & langkah' }).click()
+  await goTo(page, 'Penemuan proses')
   await page.getByRole('button', { name: 'Heuristic Miner' }).click()
   await page.getByLabel('Frekuensi minimal').press('Home')
-  await page.getByRole('tab', { name: 'Analisis bisnis' }).click()
+  await goTo(page, 'Perbandingan model')
   await expect(evaluation).toContainText('Parameter di slider: Frekuensi minimal 0,0%')
   await expect(rows.nth(3)).toHaveText(/slider\)0,99897,55%1,000✗ Tidak/)
   await screenshotCard(page, comparison, '26-perbandingan-model')
@@ -165,13 +166,14 @@ test('filter dataset, header, dan PDF dengan analisis bisnis', async ({ page }) 
   const header = page.getByRole('banner')
   const summary = page.getByLabel('Ringkasan dataset')
 
-  // Header selalu satu baris; di layar yang lebih sempit tombolnya hanya ikon.
+  // Top bar selalu satu baris; di layar yang lebih sempit tombolnya hanya ikon.
   for (const [width, height] of [[1280, 720], [1440, 900], [1600, 900]]) {
     await page.setViewportSize({ width, height })
     expect((await header.boundingBox())!.height).toBeLessThan(70)
-    const button = header.getByRole('button', { name: 'Ganti dataset' })
-    await expect(button).toHaveAttribute('title', 'Ganti dataset')
-    await expect(button.getByText('Ganti dataset')).toBeVisible({ visible: width > 1535 })
+    const button = header.getByRole('button', { name: 'Ekspor PDF' })
+    await expect(button).toHaveAttribute('title', 'Ekspor PDF')
+    await expect(button.getByText('Ekspor PDF')).toBeVisible({ visible: width > 1535 })
+    await expect(page.getByRole('button', { name: 'Ganti dataset' })).toBeVisible()
     await page.screenshot({ path: `test-results/27-header-${width}.png` })
   }
 
@@ -202,7 +204,10 @@ test('filter dataset, header, dan PDF dengan analisis bisnis', async ({ page }) 
   // Tab tidak berpindah, dan analisisnya dihitung ulang untuk subset itu.
   await expect(card(page, 'Ringkasan KPI')).not.toContainText('30.000')
   await expect(card(page, 'Segmentasi')).toContainText('user_type hanya punya satu nilai')
+  await goTo(page, 'Perbandingan model')
   await expect(card(page, comparison)).toContainText('dihitung dengan pm4py', { timeout: 40_000 })
+  await goTo(page, 'Analisis bisnis')
+  await expect(card(page, 'Ringkasan KPI')).toBeVisible()
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: 'test-results/28-filter-aktif.png' })
 

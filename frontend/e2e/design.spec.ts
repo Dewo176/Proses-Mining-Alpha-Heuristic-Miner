@@ -3,7 +3,7 @@
  *   DESAIN_TAHAP=1-fondasi npx playwright test design
  * Tanpa variabel itu, hasilnya masuk ke test-results/desain/akhir/.
  */
-import { expect, test, type Page } from './test'
+import { expect, test, type Page, goTo } from './test'
 
 const STAGE = process.env.DESAIN_TAHAP ?? 'akhir'
 const SIZES = [
@@ -15,6 +15,8 @@ async function shoot(page: Page, name: string, prepare?: () => Promise<void>) {
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height })
     await prepare?.()
+    // Toast "dataset dimuat" hilang sendiri setelah beberapa detik.
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 10_000 })
     // Mouse disingkirkan supaya tidak ada tooltip atau hover yang tertangkap.
     await page.mouse.move(0, 0)
     await page.waitForTimeout(250)
@@ -64,9 +66,15 @@ for (const theme of ['terang', 'gelap'] as const) {
     await page.getByRole('button', { name: 'Seleksi arc' }).click()
     await shoot(page, `${prefix}06-langkah-perhitungan`)
 
-    await page.getByRole('tab', { name: 'Analisis bisnis' }).click()
+    await goTo(page, 'Analisis bisnis')
     await expect(page.getByRole('region', { name: 'Ringkasan KPI' })).toBeVisible()
-    await expect(page.getByText('dihitung dengan pm4py')).toBeVisible({ timeout: 40_000 })
     await shoot(page, `${prefix}07-analisis-bisnis`, () => page.evaluate(() => window.scrollTo(0, 0)))
+    await goTo(page, 'Perbandingan model')
+    await expect(page.getByText('dihitung dengan pm4py')).toBeVisible({ timeout: 40_000 })
+    await shoot(page, `${prefix}08-perbandingan-model`)
+    await goTo(page, 'Dataset')
+    await shoot(page, `${prefix}09-dataset`)
+    await goTo(page, 'Ekspor')
+    await shoot(page, `${prefix}10-ekspor`)
   })
 }
