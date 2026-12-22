@@ -136,7 +136,16 @@ jalankan `.venv\Scripts\python ..\frontend\src\test\fixtures\generate.py`.
 - Kontras teks minimal WCAG AA. Tema terang adalah default, karena demo
   memakai proyektor.
 - Setiap tahap: jalankan semua test, simpan screenshot Playwright di
-  `frontend/test-results/desain/<tahap>/`, lalu commit.
+  `frontend/test-results/desain/<tahap>/`, lalu commit. Screenshot dibuat
+  `e2e/design.spec.ts`: `$env:DESAIN_TAHAP='<tahap>'; npx playwright test e2e/design.spec.ts`.
+- Nama aplikasi "Jejak" hanya ditulis di `src/lib/brand.ts` (`APP_NAME`).
+- Warna hanya lewat token di `src/index.css` (`:root` dan `.dark`). Cytoscape tidak
+  bisa membaca CSS variable, jadi memakai `readToken()` dan digambar ulang saat
+  tema berganti. Gambar untuk PDF selalu `LIGHT_PALETTE`.
+- Alpha violet, Heuristic teal. Untuk teks dan tombol berisi pakai varian `-ink`
+  atau `-strong` (teal-700), karena #0D9488 di atas putih hanya 3,7:1.
+- Istilah teknis diberi `<Term>`; kalimat penjelasannya di `src/lib/glossary.ts`.
+- Tabel data memakai kelas `.data-table`; komponen dasar ada di `src/components/ui/`.
 
 ## Fakta dataset Insurance_claims_event_log.csv
 - 180.000 baris, 30.000 case, 6 aktivitas, tiap case tepat 6 event.
@@ -185,5 +194,8 @@ process-mining-app/
 └── frontend/
     ├── src/api/               # client dan tipe JSON backend
     ├── src/components/        # petri net, langkah, peringatan, legenda
-    ├── src/features/          # upload, mining, analisis bisnis, filter, recovery
+    ├── src/components/ui/     # tombol, badge, tooltip, skeleton, toast, empty state
+    ├── src/lib/               # format angka, tema, nama aplikasi, glosarium
+    ├── src/features/          # upload, mining, analisis bisnis, filter, recovery,
+    │                          # shell (sidebar, top bar), dataset
     └── e2e/                   # test Playwright

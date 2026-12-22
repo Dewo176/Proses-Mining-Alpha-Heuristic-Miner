@@ -32,14 +32,18 @@ dan restart otomatis akan menghapusnya.
 3. **Pemesanan (log L1)**: Alpha Miner menghasilkan model yang benar dan sound.
 4. **Bengkel (XOR, AND, loop)**: pilih Heuristic Miner, lalu bandingkan dengan Alpha Miner.
 5. **Klaim asuransi**: Alpha Miner terganggu noise, Heuristic Miner tidak. Lanjutkan ke
-   ekspor PDF dan tab Analisis bisnis.
+   ekspor PDF dan halaman Analisis bisnis.
 
 Isi setiap file dijelaskan di [demo_data/README.md](demo_data/README.md).
 
-Di layar yang lebarnya di bawah 1536 piksel, tombol Filter, Ekspor PDF, dan Ganti
-dataset di kanan atas hanya berupa ikon. Arahkan mouse untuk melihat namanya.
+Navigasi ada di sidebar kiri: Dataset, Penemuan proses (petri net dan langkah),
+Perbandingan model, Analisis bisnis, dan Ekspor. **Ganti dataset** ada di bawah
+sidebar. Sidebar bisa diciutkan menjadi ikon saja; arahkan mouse untuk melihat namanya.
+Di layar yang lebarnya di bawah 1536 piksel, tombol Filter dan Ekspor PDF di kanan
+atas juga hanya berupa ikon. Tombol bulan/matahari mengganti tema; untuk proyektor
+pakai tema terang (default).
 
-### Urutan demo tab Analisis bisnis
+### Urutan demo halaman Analisis bisnis
 
 1. **Ringkasan KPI**: separuh klaim selesai dalam 35,0 hari, 1 dari 10 klaim butuh
    lebih dari 40,8 hari.
@@ -49,8 +53,8 @@ dataset di kanan atas hanya berupa ikon. Arahkan mouse untuk melihat namanya.
 5. **Tren bulanan**: jumlah case naik turun, median durasinya tetap.
 6. **Kasus menyimpang berisiko**: klik "Lihat case" pada risiko tinggi, lalu
    "Unduh CSV" sebagai daftar kerja auditor.
-7. **Perbandingan Alpha dan Heuristic**: ubah slider di tab petri net, lalu kembali
-   ke sini. Baris ketiga tabelnya ikut berubah.
+7. **Perbandingan model** (halaman sendiri di sidebar): ubah slider di Penemuan
+   proses, lalu buka Perbandingan model. Baris ketiga tabelnya ikut berubah.
 8. **Filter** (kanan atas): pilih RPA saja. Petri net, PDF, dan semua kartu dihitung
    ulang untuk subset itu. Tutup dengan "Hapus filter".
 
