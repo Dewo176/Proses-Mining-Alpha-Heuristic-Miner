@@ -125,8 +125,9 @@ jalankan `.venv\Scripts\python ..\frontend\src\test\fixtures\generate.py`.
 - File `.ps1` hanya boleh berisi ASCII, karena PowerShell 5.1 salah membaca UTF-8.
 
 ## Aturan desain ulang
-- Kerjakan hanya di branch `desain-ulang`; jangan ubah `main`. Versi aman
-  ada di tag `v1.0-demo`.
+- Kerjakan di branch `desain-ulang`. Hasil tahap 1–6 sudah di-merge ke `main`;
+  `main` hanya diperbarui lewat merge bila pengguna memintanya. Versi sebelum
+  desain ulang ada di tag `v1.0-demo`.
 - Jangan ubah logika algoritma atau format JSON yang ada, kecuali menambah
   field baru.
 - Semua test lama harus tetap lulus. Selector Playwright boleh diperbarui,

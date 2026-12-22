@@ -11,5 +11,6 @@ backend/data/*.csv
 # Frontend
 node_modules/
 dist/
+*.tsbuildinfo
 frontend/test-results/
 *.local
