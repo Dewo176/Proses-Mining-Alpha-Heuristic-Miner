@@ -89,6 +89,7 @@ class SampleResponse(BaseModel):
     filename: str
     title: str
     description: str
+    cases: int
     available: bool  # dataset asuransi tidak ikut di repo
 
 
@@ -150,6 +151,7 @@ def get_samples():
             filename=sample.path.name,
             title=sample.title,
             description=sample.description,
+            cases=sample.cases,
             available=sample.path.is_file(),
         )
         for name, sample in SAMPLES.items()

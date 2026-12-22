@@ -2,6 +2,7 @@
 
 from collections import Counter
 
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
@@ -140,6 +141,16 @@ def test_sample_list(client):
     ]
     assert all(sample["available"] for sample in body[1:])
     assert "path" not in body[0]
+    assert body[2]["cases"] == 200
+
+
+def test_case_counts_match_the_files():
+    for name, sample in SAMPLES.items():
+        if not sample.path.is_file():
+            continue
+        separator = ";" if name == "kolom_berbeda" else ","
+        frame = pd.read_csv(sample.path, sep=separator, usecols=[0])
+        assert frame.iloc[:, 0].nunique() == sample.cases, name
 
 
 @pytest.mark.parametrize(
@@ -152,7 +163,7 @@ def test_only_listed_names_are_accepted(client, name):
 
 
 def test_missing_file_is_explained(client, monkeypatch):
-    missing = Sample("x", "x", samples.ROOT / "backend" / "data" / "hilang.csv")
+    missing = Sample("x", "x", samples.ROOT / "backend" / "data" / "hilang.csv", 0)
     monkeypatch.setitem(SAMPLES, "asuransi", missing)
     assert client.get("/api/samples").json()[0]["available"] is False
     monkeypatch.setattr(samples, "_loaded", {})

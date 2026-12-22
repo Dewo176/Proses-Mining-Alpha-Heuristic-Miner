@@ -1,6 +1,6 @@
 # Dataset demo
 
-Semua file ini bisa dibuka dari halaman upload lewat tombol **Muat dataset contoh**.
+Semua file ini bisa dibuka dari halaman upload lewat kartu **Dataset contoh**.
 Urutan di bawah cocok untuk urutan presentasi.
 
 | File | Nama di aplikasi | Yang ditunjukkan |

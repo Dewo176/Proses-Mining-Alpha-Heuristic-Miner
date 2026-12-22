@@ -1,12 +1,18 @@
 import { useMutation } from '@tanstack/react-query'
+import { BarChart3, FileDown, ListOrdered, UploadCloud } from 'lucide-react'
 import { useState, type DragEvent } from 'react'
 import { ApiError, loadSource } from '../../api/client'
 import type { Dataset, DatasetSource } from '../../api/types'
 import { ErrorPanel } from '../../components/ErrorPanel'
-import { SummaryChips } from '../../components/SummaryChips'
-import { WarningPanel } from '../../components/WarningPanel'
+import { LogoMark } from '../../components/Logo'
+import { Button } from '../../components/ui/button'
+import { APP_NAME, APP_TAGLINE } from '../../lib/brand'
+import { cn } from '../../lib/utils'
+import { DatasetDetails } from '../dataset/DatasetDetails'
+import { ThemeToggle } from '../shell/ThemeToggle'
 import { MappingForm } from './MappingForm'
-import { SampleMenu } from './SampleMenu'
+import { SampleCards } from './SampleCards'
+import { UploadProgress } from './UploadProgress'
 
 interface UploadInput {
   /** Nama file, untuk ditampilkan. */
@@ -20,6 +26,24 @@ interface Props {
   onReady: (dataset: Dataset, source: DatasetSource) => void
 }
 
+const BENEFITS = [
+  {
+    icon: ListOrdered,
+    title: 'Langkah demi langkah',
+    text: 'Setiap tabel, himpunan, dan threshold ditampilkan, lalu disorot di petri net.',
+  },
+  {
+    icon: FileDown,
+    title: 'Laporan PDF',
+    text: 'Gambar petri net dan seluruh langkah perhitungan dalam satu file.',
+  },
+  {
+    icon: BarChart3,
+    title: 'Untuk pemilik bisnis',
+    text: 'Bottleneck, varian, segmentasi, dan kasus menyimpang yang berisiko.',
+  },
+]
+
 export function UploadPage({ notice, onReady }: Props) {
   const upload = useMutation<Dataset, Error, UploadInput>({
     mutationFn: ({ source }) => loadSource(source),
@@ -27,74 +51,91 @@ export function UploadPage({ notice, onReady }: Props) {
   const input = upload.variables
   const rejection = upload.error instanceof ApiError ? upload.error.body : null
   const isOffline = upload.error instanceof ApiError && upload.error.connection === 'offline'
+  const isIdle = !upload.isPending && !upload.data
 
   return (
-    <main className="mx-auto max-w-3xl space-y-5 px-4 py-10">
-      <header>
-        <h1 className="text-3xl font-semibold">Process Mining</h1>
-        <p className="mt-1 text-lg text-muted">
-          Ekstrak petri net dari event log dengan Alpha Miner dan Heuristic Miner, lengkap dengan
-          langkah perhitungannya.
-        </p>
+    <div className="min-h-screen">
+      <header className="mx-auto flex h-16 max-w-6xl items-center justify-end px-6">
+        <ThemeToggle />
       </header>
+      <main className="mx-auto max-w-6xl space-y-12 px-6 pb-16">
+        <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+          <div className="space-y-8 lg:pt-4">
+            <div className="space-y-4">
+              <LogoMark className="h-12 w-20" />
+              <h1 className="text-3xl font-semibold tracking-tight">{APP_NAME}</h1>
+              <p className="text-xl text-muted">{APP_TAGLINE}.</p>
+            </div>
+            <ul className="space-y-4">
+              {BENEFITS.map(({ icon: Icon, title, text }) => (
+                <li key={title} className="flex gap-4">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent-ink">
+                    <Icon aria-hidden className="size-5" />
+                  </span>
+                  <span>
+                    <span className="block font-semibold">{title}</span>
+                    <span className="text-sm text-muted">{text}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
 
-      {upload.isPending ? (
-        <div role="status" className="card flex items-center gap-4 px-6 py-10">
-          <span className="size-8 shrink-0 animate-spin rounded-full border-4 border-line-strong border-t-accent" />
-          <div>
-            <p className="text-lg font-semibold">Memproses event log...</p>
-            <p className="text-muted">
-              {input?.name}. File besar bisa butuh beberapa detik.
-            </p>
+          <div className="space-y-4">
+            {upload.isPending && input ? (
+              <UploadProgress name={input.name} />
+            ) : upload.data && input ? (
+              <UploadSummary
+                dataset={upload.data}
+                onContinue={() => onReady(upload.data, input.source)}
+                onReset={() => upload.reset()}
+              />
+            ) : (
+              <>
+                {notice && !upload.error && (
+                  <p role="alert" className="rounded-xl border border-accent/30 bg-accent-soft px-4 py-3 text-accent-ink">
+                    {notice}
+                  </p>
+                )}
+                {upload.error && (
+                  <ErrorPanel
+                    title={
+                      isOffline ? 'Server tidak bisa dihubungi' : `${input?.name} tidak bisa diproses`
+                    }
+                    errors={rejection?.errors ?? [upload.error.message]}
+                  >
+                    {isOffline && input && (
+                      <Button className="mt-3" onClick={() => upload.mutate(input)}>
+                        Coba lagi
+                      </Button>
+                    )}
+                  </ErrorPanel>
+                )}
+                {input && rejection?.available_columns?.length ? (
+                  <MappingForm
+                    // Form dibuat ulang setiap kali ada jawaban baru dari backend.
+                    key={upload.submittedAt}
+                    columns={rejection.available_columns}
+                    detected={rejection.detected_mapping}
+                    onSubmit={(mapping) =>
+                      upload.mutate({ ...input, source: { ...input.source, mapping } })
+                    }
+                  />
+                ) : null}
+                <Dropzone onFile={(file) => upload.mutate({ name: file.name, source: { file } })} />
+              </>
+            )}
           </div>
         </div>
-      ) : upload.data && input ? (
-        <UploadSummary
-          dataset={upload.data}
-          onContinue={() => onReady(upload.data, input.source)}
-          onReset={() => upload.reset()}
-        />
-      ) : (
-        <>
-          {notice && !upload.error && (
-            <p role="alert" className="card border-accent bg-accent-soft px-4 py-3">
-              {notice}
-            </p>
-          )}
-          {upload.error && (
-            <ErrorPanel
-              title={
-                isOffline ? 'Server tidak bisa dihubungi' : `${input?.name} tidak bisa diproses`
-              }
-              errors={rejection?.errors ?? [upload.error.message]}
-            >
-              {isOffline && input && (
-                <button className="btn mt-3" onClick={() => upload.mutate(input)}>
-                  Coba lagi
-                </button>
-              )}
-            </ErrorPanel>
-          )}
-          {input && rejection?.available_columns?.length ? (
-            <MappingForm
-              // Form dibuat ulang setiap kali ada jawaban baru dari backend.
-              key={upload.submittedAt}
-              columns={rejection.available_columns}
-              detected={rejection.detected_mapping}
-              onSubmit={(mapping) =>
-                upload.mutate({ ...input, source: { ...input.source, mapping } })
-              }
-            />
-          ) : null}
-          <Dropzone onFile={(file) => upload.mutate({ name: file.name, source: { file } })} />
-          <SampleMenu
+        {isIdle && (
+          <SampleCards
             onChoose={({ name, filename }) =>
               upload.mutate({ name: filename, source: { sample: name } })
             }
           />
-        </>
-      )}
-    </main>
+        )}
+      </main>
+    </div>
   )
 }
 
@@ -116,14 +157,28 @@ function Dropzone({ onFile }: { onFile: (file: File) => void }) {
       }}
       onDragLeave={() => setDragging(false)}
       onDrop={handleDrop}
-      className={`flex cursor-pointer flex-col items-center gap-3 rounded-lg border-2 border-dashed px-6 py-12 text-center focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-accent ${
-        dragging ? 'border-accent bg-accent-soft' : 'border-line-strong bg-surface hover:bg-subtle'
-      }`}
+      className={cn(
+        'flex cursor-pointer flex-col items-center gap-4 rounded-xl border-2 border-dashed px-8 py-12 text-center transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent',
+        dragging ? 'border-accent bg-accent-soft' : 'border-line-strong bg-surface hover:border-accent',
+      )}
     >
-      <span className="text-lg font-semibold">Tarik file event log ke sini</span>
+      <span className="grid size-14 place-items-center rounded-full bg-accent-soft text-accent-ink">
+        <UploadCloud aria-hidden className="size-7" />
+      </span>
+      <span className="space-y-1">
+        <span className="block text-lg font-semibold">Tarik file event log ke sini</span>
+        <span className="block text-sm text-muted">atau</span>
+      </span>
       <span className="btn-primary">Pilih file</span>
-      <span className="text-muted">
-        File .csv atau .xlsx yang berisi case id, activity, dan timestamp
+      <span className="space-y-2 text-sm text-muted">
+        <span className="block">File .csv atau .xlsx. Kolom wajib:</span>
+        <span className="flex flex-wrap justify-center gap-1.5">
+          {['case id', 'activity', 'timestamp'].map((column) => (
+            <span key={column} className="rounded-md bg-subtle px-2 py-0.5 font-mono text-xs text-ink">
+              {column}
+            </span>
+          ))}
+        </span>
       </span>
       <input
         type="file"
@@ -145,32 +200,18 @@ interface SummaryProps {
 }
 
 function UploadSummary({ dataset, onContinue, onReset }: SummaryProps) {
-  const { mapping, summary, warnings, filename } = dataset
   return (
-    <>
-      <section className="card space-y-4 p-5">
-        <h2 className="text-xl font-semibold [overflow-wrap:anywhere]">{filename} berhasil dibaca</h2>
-        <SummaryChips summary={summary} />
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-          <dt className="text-muted">Kolom case id</dt>
-          <dd className="font-mono">{mapping.case_col}</dd>
-          <dt className="text-muted">Kolom activity</dt>
-          <dd className="font-mono">{mapping.activity_col}</dd>
-          <dt className="text-muted">Kolom timestamp</dt>
-          <dd className="font-mono">{mapping.timestamp_col}</dd>
-          <dt className="text-muted">Kolom lain</dt>
-          <dd className="font-mono">{summary.attribute_columns.join(', ') || 'tidak ada'}</dd>
-        </dl>
-        <div className="flex gap-2">
-          <button className="btn-primary" onClick={onContinue} autoFocus>
-            Lanjut ke analisis
-          </button>
-          <button className="btn" onClick={onReset}>
-            Pilih file lain
-          </button>
-        </div>
-      </section>
-      <WarningPanel title="Peringatan data" warnings={warnings.map((message) => ({ message }))} />
-    </>
+    <section className="card space-y-6 p-6">
+      <h2 className="text-xl font-semibold [overflow-wrap:anywhere]">
+        {dataset.filename} berhasil dibaca
+      </h2>
+      <DatasetDetails dataset={dataset} />
+      <div className="flex gap-2 border-t border-line pt-6">
+        <Button variant="primary" onClick={onContinue} autoFocus>
+          Lanjut ke analisis
+        </Button>
+        <Button onClick={onReset}>Pilih file lain</Button>
+      </div>
+    </section>
   )
 }

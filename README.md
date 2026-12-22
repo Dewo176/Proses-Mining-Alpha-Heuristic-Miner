@@ -38,7 +38,7 @@ Tunggu sampai muncul **Siap untuk demo**, lalu browser terbuka di http://localho
 Skrip ini sudah memuat dataset asuransi dan menghitung semua analisisnya, jadi tidak ada jeda
 panjang saat demo. Untuk berhenti, tutup jendela **Backend** dan **Frontend** di taskbar.
 
-Di halaman upload, pilih file sendiri atau tekan **Muat dataset contoh**. Kegunaan setiap
+Di halaman awal, pilih file sendiri atau klik salah satu kartu **Dataset contoh**. Kegunaan setiap
 file contoh dijelaskan di [demo_data/README.md](demo_data/README.md).
 
 ## Pemecahan masalah

@@ -24,7 +24,7 @@ export function MappingForm({ columns, detected, onSubmit }: Props) {
   return (
     <form
       aria-label="Mapping kolom"
-      className="card space-y-4 p-5"
+      className="card space-y-5 p-6"
       onSubmit={(event) => {
         event.preventDefault()
         onSubmit(mapping)
@@ -32,7 +32,7 @@ export function MappingForm({ columns, detected, onSubmit }: Props) {
     >
       <div>
         <h2 className="text-xl font-semibold">Tentukan kolomnya sendiri</h2>
-        <p className="text-muted">
+        <p className="text-sm text-muted">
           Pilih kolom mana di file yang berisi ketiga data wajib. Kolom yang sudah dikenali terisi
           otomatis.
         </p>
@@ -43,13 +43,13 @@ export function MappingForm({ columns, detected, onSubmit }: Props) {
             <label htmlFor={role} className="block font-semibold">
               {label}
             </label>
-            <span className="text-muted">{hint}</span>
+            <span className="text-sm text-muted">{hint}</span>
           </div>
           <select
             id={role}
             value={mapping[role]}
             onChange={(event) => setMapping({ ...mapping, [role]: event.target.value })}
-            className="rounded-md border border-line-strong bg-surface px-3 py-2"
+            className="h-9 rounded-lg border border-line-strong bg-surface px-3 text-sm"
           >
             <option value="">Pilih kolom...</option>
             {columns.map((column) => (

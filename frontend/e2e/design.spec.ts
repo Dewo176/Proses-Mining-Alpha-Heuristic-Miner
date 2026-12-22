@@ -25,7 +25,6 @@ async function shoot(page: Page, name: string, prepare?: () => Promise<void>) {
 }
 
 async function openSample(page: Page, title: string) {
-  await page.getByRole('button', { name: 'Muat dataset contoh' }).click()
   await page.getByRole('button', { name: title }).click()
 }
 

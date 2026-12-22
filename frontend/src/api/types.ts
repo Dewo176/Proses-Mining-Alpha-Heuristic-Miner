@@ -33,6 +33,7 @@ export interface Sample {
   filename: string
   title: string
   description: string
+  cases: number
   /** false bila filenya belum disalin ke server. */
   available: boolean
 }

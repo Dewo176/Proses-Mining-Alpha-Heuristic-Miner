@@ -7,7 +7,6 @@ const net = (page: Page) => page.getByTestId('petri-net')
 const summary = (page: Page) => page.getByLabel('Ringkasan dataset')
 
 async function chooseSample(page: Page, title: string) {
-  await page.getByRole('button', { name: 'Muat dataset contoh' }).click()
   await page.getByRole('button', { name: title }).click()
 }
 
@@ -68,7 +67,6 @@ test('penjaga jaringan: permintaan ke luar menggagalkan test', async ({ page }) 
 
 test('dataset contoh: alpha_bersih dan heuristic_cabang', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Muat dataset contoh' }).click()
   const menu = page.getByRole('region', { name: 'Dataset contoh' })
   await expect(menu.getByRole('listitem')).toHaveCount(5)
   await page.screenshot({ path: 'test-results/30-dataset-contoh.png', fullPage: true })

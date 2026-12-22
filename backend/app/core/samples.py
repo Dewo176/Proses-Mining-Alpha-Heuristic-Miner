@@ -20,6 +20,7 @@ class Sample:
     title: str
     description: str
     path: Path
+    cases: int  # untuk kartu di halaman awal; dicocokkan dengan isinya oleh test
 
 
 SAMPLES: dict[str, Sample] = {
@@ -27,26 +28,31 @@ SAMPLES: dict[str, Sample] = {
         "Klaim asuransi",
         "Dataset tugas: 30.000 klaim dengan sedikit noise",
         ROOT / "backend" / "data" / "Insurance_claims_event_log.csv",
+        30_000,
     ),
     "alpha_bersih": Sample(
         "Pemesanan (log L1)",
         "Log bersih, Alpha Miner menghasilkan model yang benar",
         ROOT / "demo_data" / "alpha_bersih.csv",
+        6,
     ),
     "heuristic_cabang": Sample(
         "Bengkel (XOR, AND, loop)",
         "Percabangan, pekerjaan paralel, dan self-loop dengan sedikit noise",
         ROOT / "demo_data" / "heuristic_cabang.csv",
+        200,
     ),
     "tidak_valid": Sample(
         "Tanpa kolom timestamp",
         "Harus ditolak dengan peringatan",
         ROOT / "demo_data" / "tidak_valid.csv",
+        8,
     ),
     "kolom_berbeda": Sample(
         "Nama kolom tidak standar",
         "Kolomnya dipilih sendiri lewat form mapping",
         ROOT / "demo_data" / "kolom_berbeda.csv",
+        30,
     ),
 }
 

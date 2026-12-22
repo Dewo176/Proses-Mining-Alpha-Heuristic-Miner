@@ -15,7 +15,7 @@ Di laptop baru, atau setelah mengambil versi terbaru, jalankan dulu `setup.ps1` 
 internet) dan salin dataset asuransi ke `backend\data\`. Langkah lengkap dan pemecahan
 masalahnya ada di [README.md](README.md).
 
-Pakai tombol **Muat dataset contoh**, bukan upload. Dataset asuransi sudah dimuat saat
+Pakai kartu **Dataset contoh** di halaman awal, bukan upload. Dataset asuransi sudah dimuat saat
 pemanasan, jadi langsung terbuka. Upload file yang sama lewat "Pilih file" tetap butuh
 sekitar 6–7 detik, dan analisisnya dihitung dari awal.
 
