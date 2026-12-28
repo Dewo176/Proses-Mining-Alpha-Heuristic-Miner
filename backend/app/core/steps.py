@@ -109,6 +109,74 @@ class Reveal(_Strict):
 NOT_FORMED = "Model belum terbentuk"
 
 
+class FormulaPart(_Strict):
+    """Satu bagian rumus beserta cara membacanya.
+
+    Di `expression`, `T_L` berarti T dengan subscript L. Huruf tunggal dicetak
+    miring sebagai variabel, di layar maupun di PDF.
+    """
+
+    expression: str
+    reading: str  # "Dibaca:" dalam bahasa sehari-hari
+    example: str | None = None  # "Di data ini:" dengan angka dari dataset
+
+
+class FormulaSymbol(_Strict):
+    symbol: str
+    meaning: str
+
+
+class FormulaCard(_Strict):
+    parts: list[FormulaPart]
+    # Hanya simbol yang dipakai di rumus langkah itu.
+    symbols: list[FormulaSymbol] = []
+
+
+# Arti simbol yang sama di banyak langkah. Langkah yang memakai simbol dengan
+# arti lain (misalnya ⇒ di Heuristic) menulis artinya sendiri.
+SYMBOLS = {
+    "L": "event log, yaitu kumpulan semua trace",
+    "σ": "satu trace: urutan aktivitas satu case",
+    "⟨ ⟩": "penulisan trace, misalnya ⟨a,b,c⟩",
+    "×": "jumlah case yang mengikuti urutan itu",
+    "t": "satu aktivitas, yang nanti menjadi transition",
+    "{ | }": "himpunan semua ... dengan syarat ...",
+    "∃": "ada setidaknya satu",
+    "∀": "untuk setiap",
+    "∈": "adalah anggota dari",
+    ":": "berlaku bahwa",
+    "⇔": "jika dan hanya jika",
+    ">": "langsung diikuti oleh (directly-follows)",
+    "→": "menyebabkan: a > b ada, b > a tidak",
+    "||": "paralel: saling mengikuti dari dua arah",
+    "#": "tidak pernah bersebelahan",
+    "∅": "himpunan kosong",
+    "≠": "tidak sama dengan",
+    "⊆": "himpunan bagian dari (termuat di)",
+    "∪": "gabungan dua himpunan",
+    "A, B": "kelompok aktivitas sebelum dan sesudah place",
+    "p(A,B)": "place di antara kelompok A dan kelompok B",
+    "i_L, o_L": "place awal dan place akhir proses",
+    "|a>b|": "berapa kali a langsung diikuti b",
+    "τ": "silent transition: langkah bantu, bukan aktivitas nyata",
+}
+
+
+def formula_card(
+    parts: list[FormulaPart], symbols: Iterable[str | tuple[str, str]] = ()
+) -> FormulaCard:
+    """`symbols` berisi kunci `SYMBOLS` atau pasangan (simbol, arti)."""
+    return FormulaCard(
+        parts=parts,
+        symbols=[
+            FormulaSymbol(symbol=s, meaning=SYMBOLS[s])
+            if isinstance(s, str)
+            else FormulaSymbol(symbol=s[0], meaning=s[1])
+            for s in symbols
+        ],
+    )
+
+
 def full_reveal(net: PetriNet) -> Reveal:
     return Reveal(
         places=[p.id for p in net.places],
@@ -122,6 +190,8 @@ class Step(_Strict):
     title: str
     explanation: str
     formula: str | None = None
+    # Rumus yang dipecah per bagian, cara membacanya, dan contoh dari data.
+    formula_card: FormulaCard | None = None
     blocks: list[Block] = []
     highlight: Highlight = Field(default_factory=Highlight)
     reveal: Reveal = Field(default_factory=Reveal)
@@ -192,6 +262,29 @@ def sets(**items: Iterable[str]) -> SetsBlock:
     return SetsBlock(
         items=[SetItem(label=k, value=limited(v)) for k, v in items.items()]
     )
+
+
+def listing(items: Iterable[str], limit: int = 3) -> str:
+    """Daftar gaya Indonesia: "a, b, dan c", atau "a, b, c, dan 2 lainnya"."""
+    items = list(items)
+    if len(items) > limit:
+        items = [*items[:limit], f"{len(items) - limit} lainnya"]
+    if len(items) <= 2:
+        return " dan ".join(items)
+    return f"{', '.join(items[:-1])}, dan {items[-1]}"
+
+
+def set_text(items: Iterable[str]) -> str:
+    """Himpunan untuk kartu rumus: { a, b }, atau ∅ bila kosong."""
+    items = list(items)
+    return f"{{ {', '.join(items)} }}" if items else "∅"
+
+
+def approx(value: float, digits: int = 3) -> str:
+    """Hasil bagi untuk contoh hitungan: "= 0,5" bila tepat, "≈ 0,615" bila dibulatkan."""
+    text = decimal(value, digits).lstrip("≈")
+    exact = round(value, digits) == value
+    return f"{'=' if exact else '≈'} {text}"
 
 
 def decimal(value: float, digits: int = 3) -> str:

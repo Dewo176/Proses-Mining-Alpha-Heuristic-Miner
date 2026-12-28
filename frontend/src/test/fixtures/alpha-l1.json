@@ -13,6 +13,33 @@
       "title": "Event log sebagai kumpulan trace",
       "explanation": "Setiap case diringkas menjadi trace, yaitu urutan aktivitasnya menurut waktu. Supaya ringkas, nama aktivitas diganti alias huruf. Case dengan urutan yang sama digabung menjadi satu varian. Misalnya, ⟨a,b,c,d⟩ × 3 berarti urutan itu diikuti oleh 3 case.",
       "formula": "L = [σ₁ × n₁, σ₂ × n₂, ...]",
+      "formula_card": {
+        "parts": [
+          {
+            "expression": "L = [σ₁ × n₁, σ₂ × n₂, ...]",
+            "reading": "Event log L ditulis sebagai daftar varian. Setiap varian adalah satu trace σ (urutan aktivitas), diikuti n, yaitu jumlah case yang menjalani urutan itu.",
+            "example": "L = [⟨a,b,c,d⟩ × 3, ⟨a,c,b,d⟩ × 2, ...]: 3 varian dari 6 case."
+          }
+        ],
+        "symbols": [
+          {
+            "symbol": "L",
+            "meaning": "event log, yaitu kumpulan semua trace"
+          },
+          {
+            "symbol": "σ",
+            "meaning": "satu trace: urutan aktivitas satu case"
+          },
+          {
+            "symbol": "⟨ ⟩",
+            "meaning": "penulisan trace, misalnya ⟨a,b,c⟩"
+          },
+          {
+            "symbol": "×",
+            "meaning": "jumlah case yang mengikuti urutan itu"
+          }
+        ]
+      },
       "blocks": [
         {
           "type": "table",
@@ -61,6 +88,59 @@
       "title": "Himpunan aktivitas: T_L, T_I, dan T_O",
       "explanation": "T_L berisi semua aktivitas yang muncul di log; masing-masing akan menjadi satu transition. T_I berisi aktivitas yang pernah menjadi awal trace, dan T_O berisi aktivitas yang pernah menjadi akhir trace. Satu case saja sudah cukup untuk memasukkan aktivitas ke T_I atau T_O, jadi perhatikan jumlah case-nya di tabel: angka yang sangat kecil bisa jadi hanya noise.",
       "formula": "T_L = {t | ∃σ∈L: t∈σ},  T_I = {t | ∃σ∈L: t = first(σ)},  T_O = {t | ∃σ∈L: t = last(σ)}",
+      "formula_card": {
+        "parts": [
+          {
+            "expression": "T_L = { t | ∃σ ∈ L : t ∈ σ }",
+            "reading": "T_L berisi setiap aktivitas t yang muncul di setidaknya satu trace σ dalam log L.",
+            "example": "5 aktivitas muncul di log, jadi T_L = { a, b, c, d, e }"
+          },
+          {
+            "expression": "T_I = { t | ∃σ ∈ L : t = first(σ) }",
+            "reading": "T_I berisi setiap aktivitas t yang menjadi aktivitas PERTAMA di setidaknya satu trace σ dalam log L.",
+            "example": "semua 6 case dimulai dengan a (a), jadi T_I = { a }"
+          },
+          {
+            "expression": "T_O = { t | ∃σ ∈ L : t = last(σ) }",
+            "reading": "T_O berisi setiap aktivitas t yang menjadi aktivitas TERAKHIR di setidaknya satu trace σ dalam log L.",
+            "example": "semua 6 case diakhiri dengan d (d), jadi T_O = { d }"
+          }
+        ],
+        "symbols": [
+          {
+            "symbol": "{ | }",
+            "meaning": "himpunan semua ... dengan syarat ..."
+          },
+          {
+            "symbol": "t",
+            "meaning": "satu aktivitas, yang nanti menjadi transition"
+          },
+          {
+            "symbol": "∃",
+            "meaning": "ada setidaknya satu"
+          },
+          {
+            "symbol": "σ",
+            "meaning": "satu trace: urutan aktivitas satu case"
+          },
+          {
+            "symbol": "∈",
+            "meaning": "adalah anggota dari"
+          },
+          {
+            "symbol": "L",
+            "meaning": "event log, yaitu kumpulan semua trace"
+          },
+          {
+            "symbol": ":",
+            "meaning": "berlaku bahwa"
+          },
+          {
+            "symbol": "first(σ), last(σ)",
+            "meaning": "aktivitas pertama dan terakhir di trace σ"
+          }
+        ]
+      },
       "blocks": [
         {
           "type": "sets",
@@ -167,6 +247,49 @@
       "title": "Relasi directly-follows (a > b)",
       "explanation": "a > b berarti ada trace yang di dalamnya b terjadi tepat setelah a. Frekuensinya ditampilkan sebagai informasi saja: Alpha Miner hanya melihat apakah relasi itu ADA atau TIDAK. Pasangan yang muncul satu kali diperlakukan sama dengan pasangan yang muncul ribuan kali. Inilah sebabnya Alpha Miner peka terhadap noise.",
       "formula": "a > b  ⇔  ∃σ = ⟨t₁,...,tₙ⟩ ∈ L, ∃i: tᵢ = a dan tᵢ₊₁ = b",
+      "formula_card": {
+        "parts": [
+          {
+            "expression": "a > b  ⇔  ∃σ = ⟨t₁, …, tₙ⟩ ∈ L, ∃i : tᵢ = a dan tᵢ₊₁ = b",
+            "reading": "a > b berlaku bila ada setidaknya satu trace σ di L dan satu posisi i, dengan aktivitas ke-i adalah a dan aktivitas tepat sesudahnya (ke-i+1) adalah b.",
+            "example": "a > b terjadi 3 kali (paling sering), sedangkan e > d hanya 1 kali. Bagi Alpha Miner keduanya sama: relasinya ADA."
+          }
+        ],
+        "symbols": [
+          {
+            "symbol": ">",
+            "meaning": "langsung diikuti oleh (directly-follows)"
+          },
+          {
+            "symbol": "⇔",
+            "meaning": "jika dan hanya jika"
+          },
+          {
+            "symbol": "∃",
+            "meaning": "ada setidaknya satu"
+          },
+          {
+            "symbol": "σ",
+            "meaning": "satu trace: urutan aktivitas satu case"
+          },
+          {
+            "symbol": "⟨ ⟩",
+            "meaning": "penulisan trace, misalnya ⟨a,b,c⟩"
+          },
+          {
+            "symbol": "∈",
+            "meaning": "adalah anggota dari"
+          },
+          {
+            "symbol": "L",
+            "meaning": "event log, yaitu kumpulan semua trace"
+          },
+          {
+            "symbol": "tᵢ",
+            "meaning": "aktivitas ke-i di trace σ"
+          }
+        ]
+      },
       "blocks": [
         {
           "type": "table",
@@ -237,6 +360,47 @@
       "title": "Footprint matrix",
       "explanation": "Setiap pasangan aktivitas dibandingkan dari dua arah, lalu diberi tepat satu relasi. Baca dari baris ke kolom: isi baris a kolom b adalah hubungan a terhadap b. Diagonal memperlihatkan hubungan aktivitas dengan dirinya sendiri: # berarti normal, || berarti aktivitas itu pernah berulang langsung (self-loop).",
       "formula": "a → b ⇔ a > b dan tidak b > a;  a || b ⇔ a > b dan b > a;  a # b ⇔ tidak a > b dan tidak b > a",
+      "formula_card": {
+        "parts": [
+          {
+            "expression": "a → b  ⇔  a > b dan tidak b > a",
+            "reading": "a menyebabkan b bila b pernah langsung mengikuti a, tetapi a tidak pernah langsung mengikuti b.",
+            "example": "a > b terjadi 3 kali, b > a tidak pernah, jadi a → b"
+          },
+          {
+            "expression": "a || b  ⇔  a > b dan b > a",
+            "reading": "a dan b dianggap paralel bila keduanya pernah saling mengikuti, dari dua arah. Satu kejadian di tiap arah sudah cukup.",
+            "example": "b > c terjadi 3 kali dan c > b terjadi 2 kali, jadi b || c"
+          },
+          {
+            "expression": "a # b  ⇔  tidak a > b dan tidak b > a",
+            "reading": "a dan b tidak berhubungan bila tidak pernah bersebelahan.",
+            "example": "a dan d tidak pernah bersebelahan, jadi a # d"
+          }
+        ],
+        "symbols": [
+          {
+            "symbol": "→",
+            "meaning": "menyebabkan: a > b ada, b > a tidak"
+          },
+          {
+            "symbol": "||",
+            "meaning": "paralel: saling mengikuti dari dua arah"
+          },
+          {
+            "symbol": "#",
+            "meaning": "tidak pernah bersebelahan"
+          },
+          {
+            "symbol": ">",
+            "meaning": "langsung diikuti oleh (directly-follows)"
+          },
+          {
+            "symbol": "⇔",
+            "meaning": "jika dan hanya jika"
+          }
+        ]
+      },
       "blocks": [
         {
           "type": "table",
@@ -422,6 +586,68 @@
       "title": "Mencari pasangan kandidat place (X_L)",
       "explanation": "Place menghubungkan sekelompok aktivitas A dengan sekelompok aktivitas B. Pasangan (A,B) sah bila setiap anggota A menyebabkan (→) setiap anggota B, sedangkan sesama anggota A saling # dan sesama anggota B juga saling #. Pencarian dimulai dari pasangan terkecil ({a},{b}) dengan a → b, lalu diperbesar satu anggota demi satu selama syaratnya masih terpenuhi.",
       "formula": "X_L = {(A,B) | A,B ≠ ∅, ∀a∈A ∀b∈B: a → b, ∀a₁,a₂∈A: a₁ # a₂, ∀b₁,b₂∈B: b₁ # b₂}",
+      "formula_card": {
+        "parts": [
+          {
+            "expression": "X_L = { (A,B) | A ≠ ∅, B ≠ ∅, syarat (1), (2), dan (3) }",
+            "reading": "X_L berisi semua pasangan kelompok aktivitas (A,B) yang tidak kosong dan memenuhi tiga syarat di bawah. Setiap pasangan adalah calon place: A adalah aktivitas sebelum place, B sesudahnya.",
+            "example": "10 pasangan memenuhi ketiga syarat, misalnya ({a},{b,e}). Contoh yang ditolak: ({b},{c}), karena b || c, padahal harus b → c."
+          },
+          {
+            "expression": "(1)  ∀a ∈ A, ∀b ∈ B : a → b",
+            "reading": "Setiap aktivitas di A menyebabkan setiap aktivitas di B.",
+            "example": "a → b dan a → e, jadi syarat (1) terpenuhi untuk ({a},{b,e})"
+          },
+          {
+            "expression": "(2)  ∀a₁, a₂ ∈ A : a₁ # a₂",
+            "reading": "Sesama anggota A tidak pernah bersebelahan. Artinya, aktivitas di A adalah alternatif (hanya salah satu yang terjadi), bukan urutan.",
+            "example": "di ({a},{b,e}), A = { a } hanya berisi satu aktivitas, jadi syarat ini otomatis terpenuhi"
+          },
+          {
+            "expression": "(3)  ∀b₁, b₂ ∈ B : b₁ # b₂",
+            "reading": "Sesama anggota B juga tidak pernah bersebelahan.",
+            "example": "di ({a},{b,e}), b # e, jadi syarat ini terpenuhi"
+          }
+        ],
+        "symbols": [
+          {
+            "symbol": "{ | }",
+            "meaning": "himpunan semua ... dengan syarat ..."
+          },
+          {
+            "symbol": "A, B",
+            "meaning": "kelompok aktivitas sebelum dan sesudah place"
+          },
+          {
+            "symbol": "∅",
+            "meaning": "himpunan kosong"
+          },
+          {
+            "symbol": "≠",
+            "meaning": "tidak sama dengan"
+          },
+          {
+            "symbol": "∀",
+            "meaning": "untuk setiap"
+          },
+          {
+            "symbol": "∈",
+            "meaning": "adalah anggota dari"
+          },
+          {
+            "symbol": ":",
+            "meaning": "berlaku bahwa"
+          },
+          {
+            "symbol": "→",
+            "meaning": "menyebabkan: a > b ada, b > a tidak"
+          },
+          {
+            "symbol": "#",
+            "meaning": "tidak pernah bersebelahan"
+          }
+        ]
+      },
       "blocks": [
         {
           "type": "sets",
@@ -504,6 +730,45 @@
       "title": "Menyisakan pasangan maksimal (Y_L)",
       "explanation": "Banyak pasangan X_L hanyalah bagian dari pasangan yang lebih besar. Kalau semuanya dijadikan place, petri net penuh place yang mubazir. Karena itu hanya pasangan terbesar yang disimpan, yaitu yang tidak termuat di pasangan lain. Setiap anggota Y_L akan menjadi satu place.",
       "formula": "Y_L = {(A,B)∈X_L | ∀(A',B')∈X_L: A⊆A' dan B⊆B' ⇒ (A,B) = (A',B')}",
+      "formula_card": {
+        "parts": [
+          {
+            "expression": "Y_L = { (A,B) ∈ X_L | ∀(A′,B′) ∈ X_L : A ⊆ A′ dan B ⊆ B′  ⇒  (A,B) = (A′,B′) }",
+            "reading": "Pasangan (A,B) dari X_L disimpan hanya bila tidak termuat di pasangan lain yang lebih besar: kalau ada (A′,B′) yang memuat A sekaligus B, pasangan itu harus (A,B) sendiri.",
+            "example": "({a},{b}) termuat di ({a},{b,e}), jadi dibuang. Secara keseluruhan, dari 10 pasangan X_L tersisa 4 di Y_L."
+          }
+        ],
+        "symbols": [
+          {
+            "symbol": "{ | }",
+            "meaning": "himpunan semua ... dengan syarat ..."
+          },
+          {
+            "symbol": "∈",
+            "meaning": "adalah anggota dari"
+          },
+          {
+            "symbol": "∀",
+            "meaning": "untuk setiap"
+          },
+          {
+            "symbol": ":",
+            "meaning": "berlaku bahwa"
+          },
+          {
+            "symbol": "⊆",
+            "meaning": "himpunan bagian dari (termuat di)"
+          },
+          {
+            "symbol": "⇒",
+            "meaning": "maka"
+          },
+          {
+            "symbol": "A′, B′",
+            "meaning": "pasangan lain di X_L yang dibandingkan"
+          }
+        ]
+      },
       "blocks": [
         {
           "type": "sets",
@@ -585,6 +850,37 @@
       "title": "Menentukan place (P_L)",
       "explanation": "Setiap pasangan (A,B) di Y_L menjadi satu place p(A,B): terisi token setelah salah satu aktivitas A selesai, dan tokennya dipakai oleh salah satu aktivitas B. Ditambah dua place khusus: i_L sebagai titik awal proses dan o_L sebagai titik akhir. Nama place mengikuti isinya: p({a},{b,e}) berarti place di antara a dan pilihan b atau e.",
       "formula": "P_L = {p(A,B) | (A,B)∈Y_L} ∪ {i_L, o_L}",
+      "formula_card": {
+        "parts": [
+          {
+            "expression": "P_L = { p(A,B) | (A,B) ∈ Y_L } ∪ { i_L, o_L }",
+            "reading": "Setiap pasangan (A,B) di Y_L menjadi satu place p(A,B). Lalu ditambah dua place khusus: i_L tempat token pertama berada, dan o_L tempat token berakhir.",
+            "example": "4 pasangan Y_L menjadi 4 place, misalnya p({a},{b,e}); ditambah i_L dan o_L, jadi 6 place."
+          }
+        ],
+        "symbols": [
+          {
+            "symbol": "{ | }",
+            "meaning": "himpunan semua ... dengan syarat ..."
+          },
+          {
+            "symbol": "p(A,B)",
+            "meaning": "place di antara kelompok A dan kelompok B"
+          },
+          {
+            "symbol": "∈",
+            "meaning": "adalah anggota dari"
+          },
+          {
+            "symbol": "∪",
+            "meaning": "gabungan dua himpunan"
+          },
+          {
+            "symbol": "i_L, o_L",
+            "meaning": "place awal dan place akhir proses"
+          }
+        ]
+      },
       "blocks": [
         {
           "type": "table",
@@ -675,6 +971,57 @@
       "title": "Menghubungkan place dan transition (F_L)",
       "explanation": "Untuk setiap place p(A,B), tarik panah dari semua aktivitas A ke place itu, lalu dari place itu ke semua aktivitas B. Terakhir, i_L dihubungkan ke semua aktivitas awal (T_I) dan semua aktivitas akhir (T_O) dihubungkan ke o_L.",
       "formula": "F_L = {(a,p(A,B)) | (A,B)∈Y_L, a∈A} ∪ {(p(A,B),b) | (A,B)∈Y_L, b∈B} ∪ {(i_L,t) | t∈T_I} ∪ {(t,o_L) | t∈T_O}",
+      "formula_card": {
+        "parts": [
+          {
+            "expression": "F_L = F₁ ∪ F₂ ∪ F₃ ∪ F₄",
+            "reading": "Arc dikumpulkan dari empat aturan di bawah, lalu digabung.",
+            "example": "6 + 6 + 1 + 1 = 14 arc"
+          },
+          {
+            "expression": "F₁ = { (a, p(A,B)) | (A,B) ∈ Y_L, a ∈ A }",
+            "reading": "Dari setiap aktivitas a di A, tarik arc ke place p(A,B).",
+            "example": "6 arc: (a, p({a},{b,e})), (a, p({a},{c,e})), (b, p({b,e},{d})), dan 3 lainnya"
+          },
+          {
+            "expression": "F₂ = { (p(A,B), b) | (A,B) ∈ Y_L, b ∈ B }",
+            "reading": "Dari place p(A,B), tarik arc ke setiap aktivitas b di B.",
+            "example": "6 arc: (p({a},{b,e}), b), (p({a},{b,e}), e), (p({a},{c,e}), c), dan 3 lainnya"
+          },
+          {
+            "expression": "F₃ = { (i_L, t) | t ∈ T_I }",
+            "reading": "Dari place awal i_L, tarik arc ke setiap aktivitas awal.",
+            "example": "1 arc: (i_L, a)"
+          },
+          {
+            "expression": "F₄ = { (t, o_L) | t ∈ T_O }",
+            "reading": "Dari setiap aktivitas akhir, tarik arc ke place akhir o_L.",
+            "example": "1 arc: (d, o_L)"
+          }
+        ],
+        "symbols": [
+          {
+            "symbol": "∪",
+            "meaning": "gabungan dua himpunan"
+          },
+          {
+            "symbol": "{ | }",
+            "meaning": "himpunan semua ... dengan syarat ..."
+          },
+          {
+            "symbol": "∈",
+            "meaning": "adalah anggota dari"
+          },
+          {
+            "symbol": "p(A,B)",
+            "meaning": "place di antara kelompok A dan kelompok B"
+          },
+          {
+            "symbol": "i_L, o_L",
+            "meaning": "place awal dan place akhir proses"
+          }
+        ]
+      },
       "blocks": [
         {
           "type": "sets",
@@ -763,6 +1110,25 @@
       "title": "Petri net akhir",
       "explanation": "Hasil akhir adalah gabungan ketiganya: transition (kotak) adalah aktivitas, place (lingkaran) adalah kondisi di antara aktivitas, dan arc (panah) menunjukkan aliran token. Sebuah transition hanya bisa berjalan bila semua place yang masuk ke transition itu berisi token.",
       "formula": "α(L) = (P_L, T_L, F_L)",
+      "formula_card": {
+        "parts": [
+          {
+            "expression": "α(L) = (P_L, T_L, F_L)",
+            "reading": "Hasil Alpha Miner untuk log L adalah petri net yang dibentuk dari tiga himpunan tadi: place (P_L), transition (T_L), dan arc (F_L).",
+            "example": "α(L) = (6 place, 5 transition, 14 arc)"
+          }
+        ],
+        "symbols": [
+          {
+            "symbol": "α(L)",
+            "meaning": "hasil Alpha Miner untuk log L"
+          },
+          {
+            "symbol": "L",
+            "meaning": "event log, yaitu kumpulan semua trace"
+          }
+        ]
+      },
       "blocks": [
         {
           "type": "text",
@@ -853,6 +1219,7 @@
       "title": "Diagnostik: seberapa bisa dipercaya model ini?",
       "explanation": "Alpha Miner mengasumsikan event log lengkap dan bebas noise. Langkah ini memeriksa tanda-tanda bahwa asumsi itu tidak terpenuhi: transition yang tidak terhubung lengkap, loop pendek yang tidak bisa dimodelkan, dan pasangan paralel yang sebenarnya hanya noise.",
       "formula": null,
+      "formula_card": null,
       "blocks": [
         {
           "type": "text",

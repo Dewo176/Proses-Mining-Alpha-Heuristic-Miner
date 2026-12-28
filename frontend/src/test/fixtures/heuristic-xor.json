@@ -12,6 +12,46 @@
       "title": "Frekuensi directly-follows |a>b|",
       "explanation": "Langkah pertama adalah menghitung berapa kali aktivitas b terjadi tepat setelah a. Baca dari baris ke kolom. Berbeda dengan Alpha Miner yang hanya mencatat ada atau tidak, Heuristic Miner memakai angkanya, sehingga urutan yang jarang bisa dikenali sebagai noise. Aktivitas awal dan akhir yang frekuensinya di bawah min_frequency juga disaring.",
       "formula": "|a>b| = jumlah kemunculan a yang langsung diikuti b di seluruh log",
+      "formula_card": {
+        "parts": [
+          {
+            "expression": "|a>b| = banyaknya posisi i, di semua trace σ ∈ L, dengan σᵢ = a dan σᵢ₊₁ = b",
+            "reading": "Hitung berapa kali b terjadi tepat setelah a, dijumlahkan dari semua case. Berbeda dengan Alpha Miner, angkanya dipakai, bukan hanya ada atau tidak.",
+            "example": "|a>d| = 30: sebanyak itu d terjadi tepat setelah a. Paling jarang |b>c| = 10."
+          },
+          {
+            "expression": "min_frequency = ⌈ persen × jumlah case ⌉",
+            "reading": "Batas frekuensi dihitung dari persentase jumlah case, lalu dibulatkan ke atas. Arc yang terjadi kurang dari min_frequency kali dianggap terlalu jarang dan nanti disaring.",
+            "example": "⌈ 2% × 40 ⌉ = 1"
+          }
+        ],
+        "symbols": [
+          {
+            "symbol": "|a>b|",
+            "meaning": "berapa kali a langsung diikuti b"
+          },
+          {
+            "symbol": "σ",
+            "meaning": "satu trace: urutan aktivitas satu case"
+          },
+          {
+            "symbol": "∈",
+            "meaning": "adalah anggota dari"
+          },
+          {
+            "symbol": "L",
+            "meaning": "event log, yaitu kumpulan semua trace"
+          },
+          {
+            "symbol": "σᵢ",
+            "meaning": "aktivitas ke-i di trace σ"
+          },
+          {
+            "symbol": "⌈ ⌉",
+            "meaning": "dibulatkan ke atas"
+          }
+        ]
+      },
       "blocks": [
         {
           "type": "text",
@@ -126,6 +166,34 @@
       "title": "Matriks dependency a⇒b",
       "explanation": "Dependency mengukur seberapa yakin kita bahwa a menyebabkan b, dari -1 sampai 1. Mendekati 1: b hampir selalu setelah a dan jarang sebaliknya. Mendekati 0: kedua arah sama sering, jadi tidak ada urutan yang jelas. Negatif: yang terjadi justru kebalikannya. Angka +1 pada penyebut membuat pasangan yang jarang muncul mendapat nilai lebih rendah, tetapi pengaruhnya kecil. Karena itu dependency tinggi saja belum cukup dan frekuensi tetap diperiksa di langkah seleksi. Diagonal dibahas terpisah sebagai loop panjang 1.",
       "formula": "a⇒b = (|a>b| − |b>a|) / (|a>b| + |b>a| + 1),  untuk a ≠ b",
+      "formula_card": {
+        "parts": [
+          {
+            "expression": "a⇒b = (|a>b| − |b>a|) / (|a>b| + |b>a| + 1),  untuk a ≠ b",
+            "reading": "Selisih kedua arah dibagi jumlah keduanya ditambah 1. Mendekati 1: a hampir selalu sebelum b. Mendekati 0: kedua arah sama sering. Negatif: urutannya terbalik.",
+            "example": "arc paling sering, a⇒d = (30 − 0) / (30 + 0 + 1) = 30 / 31 ≈ 0,96774"
+          },
+          {
+            "expression": "b⇒a = −(a⇒b)",
+            "reading": "Rumus yang sama dari arah sebaliknya menghasilkan angka yang sama dengan tanda negatif.",
+            "example": "d⇒a = (0 − 30) / (0 + 30 + 1) = -30 / 31 ≈ -0,96774, angka yang sama dengan tanda negatif."
+          }
+        ],
+        "symbols": [
+          {
+            "symbol": "a⇒b",
+            "meaning": "dependency: seberapa yakin a menyebabkan b, dari −1 sampai 1"
+          },
+          {
+            "symbol": "|a>b|",
+            "meaning": "berapa kali a langsung diikuti b"
+          },
+          {
+            "symbol": "≠",
+            "meaning": "tidak sama dengan"
+          }
+        ]
+      },
       "blocks": [
         {
           "type": "table",
@@ -235,6 +303,38 @@
       "title": "Loop panjang 1 (a langsung diikuti a)",
       "explanation": "Aktivitas bisa berulang langsung, misalnya dokumen yang diperiksa dua kali berturut-turut. Rumus dependency biasa selalu menghasilkan 0 untuk kasus ini, jadi dipakai rumus khusus. Loop diterima bila nilainya minimal loop1_threshold (0,9) dan frekuensinya minimal min_frequency (1). Alpha Miner tidak bisa memodelkan loop seperti ini.",
       "formula": "a⇒a = |a>a| / (|a>a| + 1)",
+      "formula_card": {
+        "parts": [
+          {
+            "expression": "a⇒a = |a>a| / (|a>a| + 1)",
+            "reading": "Pengulangan langsung hanya punya satu arah, jadi yang dipakai hanya jumlah pengulangannya. Makin sering berulang, makin dekat ke 1.",
+            "example": "Tidak ada aktivitas yang terjadi dua kali berturut-turut, jadi |a>a| = 0 untuk semua a dan tidak ada loop panjang 1."
+          },
+          {
+            "expression": "loop diterima  ⇔  a⇒a ≥ loop1_threshold dan |a>a| ≥ min_frequency",
+            "reading": "Loop dipakai hanya bila nilainya cukup tinggi dan cukup sering.",
+            "example": null
+          }
+        ],
+        "symbols": [
+          {
+            "symbol": "a⇒a",
+            "meaning": "dependency loop panjang 1"
+          },
+          {
+            "symbol": "|a>a|",
+            "meaning": "berapa kali a langsung diikuti a lagi"
+          },
+          {
+            "symbol": "⇔",
+            "meaning": "jika dan hanya jika"
+          },
+          {
+            "symbol": "≥",
+            "meaning": "lebih besar atau sama dengan"
+          }
+        ]
+      },
       "blocks": [
         {
           "type": "text",
@@ -265,6 +365,43 @@
       "title": "Loop panjang 2 (pola a,b,a)",
       "explanation": "Dua aktivitas bisa berulang bergantian, misalnya revisi lalu periksa lalu revisi lagi. Karena kedua arah sama-sama sering, dependency biasa mendekati 0 dan loop ini akan terlewat. Maka pola a,b,a dihitung secara khusus. Bila nilainya minimal loop2_threshold (0,9) dan jumlah polanya minimal min_frequency (1), arc a → b dan b → a dua-duanya diterima.",
       "formula": "a⇒₂b = (|a>>b| + |b>>a|) / (|a>>b| + |b>>a| + 1),  dengan |a>>b| = jumlah pola a,b,a",
+      "formula_card": {
+        "parts": [
+          {
+            "expression": "|a>>b| = banyaknya pola a, b, a berturut-turut di seluruh log",
+            "reading": "Hitung berapa kali a, lalu b, lalu a lagi terjadi berturut-turut.",
+            "example": "Tidak ada pola a,b,a di event log, jadi tidak ada loop panjang 2."
+          },
+          {
+            "expression": "a⇒₂b = (|a>>b| + |b>>a|) / (|a>>b| + |b>>a| + 1)",
+            "reading": "Kedua arah dijumlahkan, bukan dikurangi, karena pada loop bergantian keduanya memang sama-sama terjadi. Makin sering polanya, makin dekat ke 1.",
+            "example": null
+          },
+          {
+            "expression": "loop diterima  ⇔  a⇒₂b ≥ loop2_threshold dan |a>>b| + |b>>a| ≥ min_frequency",
+            "reading": "Loop dipakai hanya bila nilainya cukup tinggi dan cukup sering.",
+            "example": null
+          }
+        ],
+        "symbols": [
+          {
+            "symbol": "|a>>b|",
+            "meaning": "berapa kali pola a, b, a terjadi"
+          },
+          {
+            "symbol": "a⇒₂b",
+            "meaning": "dependency loop panjang 2"
+          },
+          {
+            "symbol": "⇔",
+            "meaning": "jika dan hanya jika"
+          },
+          {
+            "symbol": "≥",
+            "meaning": "lebih besar atau sama dengan"
+          }
+        ]
+      },
       "blocks": [
         {
           "type": "text",
@@ -295,6 +432,64 @@
       "title": "Seleksi arc",
       "explanation": "Setiap pasangan dengan dependency positif adalah kandidat arc. Kandidat diterima bila lolos tiga saringan: (1) dependency minimal dependency_threshold (0,9); (2) frekuensi minimal min_frequency (1); (3) selisih dependency-nya tidak lebih dari relative_to_best (0,05) terhadap arc terbaik yang keluar dari a atau arc terbaik yang masuk ke b. Pembandingnya hanya arc yang lolos saringan frekuensi. Bila all_tasks_connected aktif, aktivitas yang terputus dihubungkan lewat arc terbaiknya walaupun tidak lolos.",
       "formula": null,
+      "formula_card": {
+        "parts": [
+          {
+            "expression": "a → b diterima  ⇔  a⇒b > 0 dan lolos (1), (2), dan (3)",
+            "reading": "Setiap pasangan dengan dependency positif adalah kandidat. Arc hanya dipakai bila lolos ketiga saringan di bawah.",
+            "example": "4 kandidat: 4 diterima, 0 ditolak"
+          },
+          {
+            "expression": "(1)  a⇒b ≥ dependency_threshold",
+            "reading": "Dependency harus cukup tinggi: urutan a lalu b harus jelas.",
+            "example": "dependency_threshold = 0,9; tidak ada kandidat yang ditolak karena syarat ini"
+          },
+          {
+            "expression": "(2)  |a>b| ≥ min_frequency",
+            "reading": "Arc harus cukup sering terjadi. Inilah yang menyaring noise: urutan yang jarang tidak masuk model, walaupun dependency-nya tinggi.",
+            "example": "min_frequency = 1; tidak ada kandidat yang ditolak karena syarat ini"
+          },
+          {
+            "expression": "(3)  min(terbaik_keluar(a), terbaik_masuk(b)) − a⇒b ≤ relative_to_best",
+            "reading": "Arc tidak boleh jauh lebih lemah daripada arc terbaik yang keluar dari a, atau arc terbaik yang masuk ke b; cukup dekat dengan salah satunya. Pembandingnya hanya arc yang lolos syarat (2).",
+            "example": "relative_to_best = 0,05; tidak ada kandidat yang ditolak karena syarat ini"
+          }
+        ],
+        "symbols": [
+          {
+            "symbol": "→",
+            "meaning": "arc: b dipicu oleh a"
+          },
+          {
+            "symbol": "a⇒b",
+            "meaning": "dependency: seberapa yakin a menyebabkan b, dari −1 sampai 1"
+          },
+          {
+            "symbol": "|a>b|",
+            "meaning": "berapa kali a langsung diikuti b"
+          },
+          {
+            "symbol": "⇔",
+            "meaning": "jika dan hanya jika"
+          },
+          {
+            "symbol": "≥",
+            "meaning": "lebih besar atau sama dengan"
+          },
+          {
+            "symbol": "≤",
+            "meaning": "lebih kecil atau sama dengan"
+          },
+          {
+            "symbol": "terbaik_keluar(a)",
+            "meaning": "dependency tertinggi dari a ke aktivitas mana pun"
+          },
+          {
+            "symbol": "terbaik_masuk(b)",
+            "meaning": "dependency tertinggi dari aktivitas mana pun ke b"
+          }
+        ]
+      },
       "blocks": [
         {
           "type": "table",
@@ -432,6 +627,39 @@
       "title": "Dependency graph",
       "explanation": "Arc yang lolos membentuk dependency graph: peta aktivitas mana yang memicu aktivitas mana. Graph ini belum menjelaskan apakah percabangan berarti memilih salah satu (XOR) atau menjalankan semuanya (AND). Itu ditentukan di langkah berikutnya.",
       "formula": null,
+      "formula_card": {
+        "parts": [
+          {
+            "expression": "D = { a → b | a → b diterima atau dipaksa di langkah seleksi }",
+            "reading": "Dependency graph D berisi semua arc yang lolos seleksi: peta aktivitas mana yang memicu aktivitas mana.",
+            "example": "4 arc, misalnya a → d (dependency 0,968, 30 kali)"
+          },
+          {
+            "expression": "Awal = { a | jumlah case yang dimulai dengan a ≥ min_frequency }",
+            "reading": "Aktivitas awal juga disaring, supaya awal yang hanya terjadi di sedikit case tidak dianggap pintu masuk proses.",
+            "example": "Awal = { a }"
+          },
+          {
+            "expression": "Akhir = { a | jumlah case yang diakhiri dengan a ≥ min_frequency }",
+            "reading": "Aktivitas akhir disaring dengan cara yang sama.",
+            "example": "Akhir = { c }"
+          }
+        ],
+        "symbols": [
+          {
+            "symbol": "→",
+            "meaning": "arc: b dipicu oleh a"
+          },
+          {
+            "symbol": "{ | }",
+            "meaning": "himpunan semua ... dengan syarat ..."
+          },
+          {
+            "symbol": "≥",
+            "meaning": "lebih besar atau sama dengan"
+          }
+        ]
+      },
       "blocks": [
         {
           "type": "sets",
@@ -577,6 +805,34 @@
       "title": "Analisis split dan join (AND atau XOR)",
       "explanation": "Split adalah aktivitas dengan beberapa cabang keluar, join adalah aktivitas dengan beberapa cabang masuk. Kalau b dan c sering bersebelahan, keduanya dijalankan dalam kasus yang sama, jadi cabangnya AND. Kalau tidak pernah bersebelahan, biasanya hanya salah satu yang dipilih, jadi cabangnya XOR. Batasnya adalah and_threshold (0,1): nilai yang sama atau lebih besar berarti AND. Cabang yang saling XOR dikumpulkan dalam satu grup, dan antar grup bersifat AND. Loop panjang 1 tidak ikut dihitung.",
       "formula": "split: a⇒(b∧c) = (|b>c| + |c>b|) / (|a>b| + |a>c| + 1);  join: (b∧c)⇒a = (|b>c| + |c>b|) / (|b>a| + |c>a| + 1)",
+      "formula_card": {
+        "parts": [
+          {
+            "expression": "split:  a⇒(b∧c) = (|b>c| + |c>b|) / (|a>b| + |a>c| + 1)",
+            "reading": "Untuk dua cabang b dan c yang keluar dari a: seberapa sering b dan c bersebelahan, dibandingkan dengan seberapa sering a diikuti b atau c. Nilai ≥ and_threshold berarti b dan c sama-sama dijalankan (AND); di bawahnya, hanya salah satu (XOR).",
+            "example": "split a, cabang b dan d: a⇒(b∧d) = (0 + 0) / (10 + 30 + 1) = 0,000 < 0,1, jadi XOR"
+          },
+          {
+            "expression": "join:  (b∧c)⇒a = (|b>c| + |c>b|) / (|b>a| + |c>a| + 1)",
+            "reading": "Sama, untuk dua cabang b dan c yang masuk ke a.",
+            "example": "join c, cabang b dan d: (b∧d)⇒c = (0 + 0) / (10 + 30 + 1) = 0,000 < 0,1, jadi XOR"
+          }
+        ],
+        "symbols": [
+          {
+            "symbol": "∧",
+            "meaning": "dan: kedua cabang dijalankan dalam case yang sama"
+          },
+          {
+            "symbol": "|a>b|",
+            "meaning": "berapa kali a langsung diikuti b"
+          },
+          {
+            "symbol": "≥",
+            "meaning": "lebih besar atau sama dengan"
+          }
+        ]
+      },
       "blocks": [
         {
           "type": "table",
@@ -693,6 +949,46 @@
       "title": "Konversi ke petri net",
       "explanation": "Setiap aktivitas menjadi transition. Setiap grup cabang keluar mendapat satu place output dan setiap grup cabang masuk mendapat satu place input. Untuk setiap arc a → b dibuat silent transition τ(a,b), yaitu langkah bantu yang memindahkan token dari place output a ke place input b tanpa mewakili aktivitas nyata. Place source dan sink dihubungkan ke aktivitas awal dan akhir dengan cara yang sama. Setelah itu τ yang hanya meneruskan token dihapus dan kedua place-nya digabung. τ yang tersisa memang diperlukan, misalnya untuk menyatakan pilihan (XOR). Nama place: p(a→b) adalah hasil penggabungan di antara a dan b, out(a) place output grup cabang a, dan in(f) place input grup cabang f; angka kecil seperti out(d)₂ membedakan beberapa grup pada aktivitas yang sama.",
       "formula": "τ dihapus ⇔ τ satu-satunya konsumen place asal dan satu-satunya produsen place tujuan",
+      "formula_card": {
+        "parts": [
+          {
+            "expression": "τ(a,b) :  out(a) → in(b)",
+            "reading": "Untuk setiap arc a → b dibuat satu silent transition τ(a,b) yang memindahkan token dari place output a ke place input b.",
+            "example": "sebelum penyederhanaan ada 6 τ: satu untuk setiap arc dependency, ditambah τ dari source dan ke sink"
+          },
+          {
+            "expression": "τ dihapus  ⇔  •τ = { p }, τ• = { q }, p• = { τ }, dan •q = { τ }",
+            "reading": "τ dihapus bila ia hanya punya satu place asal p dan satu place tujuan q, satu-satunya yang mengambil token dari p, dan satu-satunya yang menaruh token ke q. Lalu p dan q digabung tanpa mengubah perilaku model.",
+            "example": "2 dari 6 τ dihapus, 4 dipertahankan. Misalnya τ(source,a): place source dan in(a) digabung menjadi satu"
+          }
+        ],
+        "symbols": [
+          {
+            "symbol": "τ",
+            "meaning": "silent transition: langkah bantu, bukan aktivitas nyata"
+          },
+          {
+            "symbol": "out(a), in(b)",
+            "meaning": "place output a dan place input b"
+          },
+          {
+            "symbol": "•τ, τ•",
+            "meaning": "place asal dan place tujuan τ"
+          },
+          {
+            "symbol": "p•",
+            "meaning": "semua transition yang mengambil token dari place p"
+          },
+          {
+            "symbol": "•q",
+            "meaning": "semua transition yang menaruh token ke place q"
+          },
+          {
+            "symbol": "⇔",
+            "meaning": "jika dan hanya jika"
+          }
+        ]
+      },
       "blocks": [
         {
           "type": "table",
@@ -855,6 +1151,7 @@
       "title": "Petri net akhir",
       "explanation": "Transition (kotak) adalah aktivitas, place (lingkaran) adalah kondisi di antara aktivitas, dan arc (panah) menunjukkan aliran token. Kotak τ hanya langkah bantu dan tidak ada di event log. Model ini menggambarkan perilaku yang umum: case yang urutannya disaring sebagai noise memang tidak diikuti oleh model. Heuristic Miner juga tidak menjamin model selalu selesai dengan bersih (sound), terutama bila percabangannya rumit.",
       "formula": null,
+      "formula_card": null,
       "blocks": [
         {
           "type": "text",

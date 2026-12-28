@@ -26,6 +26,12 @@ from app.core.petri_net import (
 )
 from app.core.steps import (
     DependencyArc,
+    FormulaCard,
+    FormulaPart,
+    approx,
+    formula_card,
+    listing,
+    set_text,
     Highlight,
     MinerResult,
     MinerWarning,
@@ -755,8 +761,8 @@ def mine_heuristic(
         _dependency_step(facts, params, names),
         _loop1_step(facts, params),
         _loop2_step(facts, params),
-        _selection_step(params, graph, graph_highlight),
-        _graph_step(graph, names, graph_highlight),
+        _selection_step(facts, params, graph, graph_highlight),
+        _graph_step(facts, params, graph, names, graph_highlight),
         _gateway_step(params, [s for s in sides.values() if s.measures]),
         _conversion_step(draft, simplified, net),
         _petri_net_step(net),
@@ -927,6 +933,7 @@ def _frequency_step(
             "dan akhir yang frekuensinya di bawah min_frequency juga disaring."
         ),
         formula="|a>b| = jumlah kemunculan a yang langsung diikuti b di seluruh log",
+        formula_card=_frequency_card(facts, params),
         blocks=[
             TextBlock(
                 content=(
@@ -991,6 +998,7 @@ def _dependency_step(
             "sebagai loop panjang 1."
         ),
         formula="a⇒b = (|a>b| − |b>a|) / (|a>b| + |b>a| + 1),  untuk a ≠ b",
+        formula_card=_dependency_card(facts),
         blocks=[
             table("Matriks dependency", ["", *activities], rows, styles),
             *(
@@ -1089,6 +1097,7 @@ def _loop1_step(facts: LogFacts, params: HeuristicParameters) -> Step:
             "Miner tidak bisa memodelkan loop seperti ini."
         ),
         formula="a⇒a = |a>a| / (|a>a| + 1)",
+        formula_card=_loop1_card(facts, params),
         blocks=[block],
         highlight=Highlight(transitions=[transition_id(a) for a in accepted]),
     )
@@ -1137,6 +1146,7 @@ def _loop2_step(facts: LogFacts, params: HeuristicParameters) -> Step:
             "a⇒₂b = (|a>>b| + |b>>a|) / (|a>>b| + |b>>a| + 1),  "
             "dengan |a>>b| = jumlah pola a,b,a"
         ),
+        formula_card=_loop2_card(facts, params),
         blocks=[block],
         highlight=Highlight(transitions=[transition_id(a) for a in looping]),
     )
@@ -1151,7 +1161,10 @@ def _status_text(decision: ArcDecision) -> str:
 
 
 def _selection_step(
-    params: HeuristicParameters, graph: DependencyGraph, highlight: Highlight
+    facts: LogFacts,
+    params: HeuristicParameters,
+    graph: DependencyGraph,
+    highlight: Highlight,
 ) -> Step:
     return Step(
         id="arc_selection",
@@ -1167,6 +1180,7 @@ def _selection_step(
             "lolos saringan frekuensi. Bila all_tasks_connected aktif, aktivitas yang "
             "terputus dihubungkan lewat arc terbaiknya walaupun tidak lolos."
         ),
+        formula_card=_selection_card(facts, params, graph),
         blocks=[
             table(
                 "Kandidat arc dari yang paling sering",
@@ -1191,7 +1205,11 @@ def _selection_step(
 
 
 def _graph_step(
-    graph: DependencyGraph, names: dict[str, str], highlight: Highlight
+    facts: LogFacts,
+    params: HeuristicParameters,
+    graph: DependencyGraph,
+    names: dict[str, str],
+    highlight: Highlight,
 ) -> Step:
     chosen = [d for d in graph.decisions if d.status != REJECTED]
     chosen.sort(key=lambda d: _link_key(d.link))
@@ -1204,6 +1222,7 @@ def _graph_step(
             "berarti memilih salah satu (XOR) atau menjalankan semuanya (AND). Itu "
             "ditentukan di langkah berikutnya."
         ),
+        formula_card=_graph_card(facts, params, graph),
         blocks=[
             sets(
                 Aktivitas=ordered(names),
@@ -1296,6 +1315,7 @@ def _gateway_step(params: HeuristicParameters, sides: list[Side]) -> Step:
             "split: a⇒(b∧c) = (|b>c| + |c>b|) / (|a>b| + |a>c| + 1);  "
             "join: (b∧c)⇒a = (|b>c| + |c>b|) / (|b>a| + |c>a| + 1)"
         ),
+        formula_card=_gateway_card(params, sides),
         blocks=blocks,
         highlight=Highlight(
             transitions=[
@@ -1335,6 +1355,7 @@ def _conversion_step(before: DraftNet, after: DraftNet, net: PetriNet) -> Step:
             "τ dihapus ⇔ τ satu-satunya konsumen place asal dan satu-satunya "
             "produsen place tujuan"
         ),
+        formula_card=_conversion_card(before, after),
         blocks=[
             table(
                 "Ukuran petri net",
@@ -1390,5 +1411,477 @@ def _petri_net_step(net: PetriNet) -> Step:
                 ["Alias", "Aktivitas", "Jumlah event"],
                 [[t.alias, t.label, t.frequency] for t in visible],
             ),
+        ],
+    )
+
+
+# --------------------------------------------------------------------------
+# Kartu rumus: setiap bagian rumus, cara membacanya, dan contoh dari data
+# --------------------------------------------------------------------------
+
+DEPENDENCY_SYMBOL = ("a⇒b", "dependency: seberapa yakin a menyebabkan b, dari −1 sampai 1")
+AT_LEAST = ("≥", "lebih besar atau sama dengan")
+
+
+def _ranked_follows(facts: LogFacts) -> list[tuple[Link, int]]:
+    return sorted(
+        ((link, n) for link, n in facts.follows.items() if link[0] != link[1]),
+        key=lambda item: (-item[1], _link_key(item[0])),
+    )
+
+
+def _frequency_card(facts: LogFacts, params: HeuristicParameters) -> FormulaCard:
+    ranked = _ranked_follows(facts)
+    minimum = integer(params.min_frequency)
+    if ranked:
+        (a, b), count = ranked[0]
+        counted = f"|{a}>{b}| = {integer(count)}: sebanyak itu {b} terjadi tepat setelah {a}"
+        (x, y), rare = ranked[-1]
+        if rare < count:
+            counted += f". Paling jarang |{x}>{y}| = {integer(rare)}."
+    else:
+        counted = "Tidak ada dua aktivitas berbeda yang pernah bersebelahan."
+    if params.min_frequency_pct is None:
+        threshold = FormulaPart(
+            expression="min_frequency = nilai yang diisi pengguna",
+            reading=(
+                "Arc yang terjadi kurang dari min_frequency kali dianggap terlalu "
+                "jarang dan nanti disaring."
+            ),
+            example=f"min_frequency = {minimum}",
+        )
+    else:
+        threshold = FormulaPart(
+            expression="min_frequency = ⌈ persen × jumlah case ⌉",
+            reading=(
+                "Batas frekuensi dihitung dari persentase jumlah case, lalu dibulatkan "
+                "ke atas. Arc yang terjadi kurang dari min_frequency kali dianggap "
+                "terlalu jarang dan nanti disaring."
+            ),
+            example=(
+                f"⌈ {_short(params.min_frequency_pct)}% × {integer(facts.num_cases)} ⌉ "
+                f"= {minimum}"
+            ),
+        )
+        below = [(link, n) for link, n in ranked if n < params.min_frequency]
+        if below:
+            (x, y), n = below[0]
+            threshold.example += (
+                f". Misalnya |{x}>{y}| = {integer(n)} < {minimum}, jadi arc {x} → {y} "
+                "akan disaring."
+            )
+    return formula_card(
+        [
+            FormulaPart(
+                expression="|a>b| = banyaknya posisi i, di semua trace σ ∈ L, dengan σᵢ = a dan σᵢ₊₁ = b",
+                reading=(
+                    "Hitung berapa kali b terjadi tepat setelah a, dijumlahkan dari "
+                    "semua case. Berbeda dengan Alpha Miner, angkanya dipakai, bukan "
+                    "hanya ada atau tidak."
+                ),
+                example=counted,
+            ),
+            threshold,
+        ],
+        [
+            "|a>b|", "σ", "∈", "L", ("σᵢ", "aktivitas ke-i di trace σ"),
+            *([] if params.min_frequency_pct is None else [("⌈ ⌉", "dibulatkan ke atas")]),
+        ],
+    )
+
+
+def _dependency_card(facts: LogFacts) -> FormulaCard:
+    follows = facts.follows
+    ranked = _ranked_follows(facts)
+
+    def calculation(a: str, b: str) -> str:
+        forward, backward = follows[a, b], follows[b, a]
+        return (
+            f"{a}⇒{b} = ({integer(forward)} − {integer(backward)}) / "
+            f"({integer(forward)} + {integer(backward)} + 1) = "
+            f"{integer(forward - backward)} / {integer(forward + backward + 1)} "
+            f"{approx(dependency(follows, a, b), 5)}"
+        )
+
+    if ranked:
+        a, b = ranked[0][0]
+        value = dependency(follows, a, b)
+        main = f"arc paling sering, {calculation(a, b)}"
+        if decimal(value).startswith("≈"):
+            main += " ≈ 1,000"
+        reverse = f"{calculation(b, a)}, angka yang sama dengan tanda negatif."
+    else:
+        main = reverse = "Tidak ada pasangan aktivitas berbeda untuk dihitung."
+    return formula_card(
+        [
+            FormulaPart(
+                expression="a⇒b = (|a>b| − |b>a|) / (|a>b| + |b>a| + 1),  untuk a ≠ b",
+                reading=(
+                    "Selisih kedua arah dibagi jumlah keduanya ditambah 1. Mendekati "
+                    "1: a hampir selalu sebelum b. Mendekati 0: kedua arah sama "
+                    "sering. Negatif: urutannya terbalik."
+                ),
+                example=main,
+            ),
+            FormulaPart(
+                expression="b⇒a = −(a⇒b)",
+                reading=(
+                    "Rumus yang sama dari arah sebaliknya menghasilkan angka yang sama "
+                    "dengan tanda negatif."
+                ),
+                example=reverse,
+            ),
+        ],
+        [DEPENDENCY_SYMBOL, "|a>b|", ("≠", "tidak sama dengan")],
+    )
+
+
+def _loop1_card(facts: LogFacts, params: HeuristicParameters) -> FormulaCard:
+    looping = [a for a in facts.activities if facts.follows[a, a]]
+    threshold, minimum = _short(params.loop1_threshold), integer(params.min_frequency)
+    if looping:
+        a = max(looping, key=lambda x: facts.follows[x, x])  # seri: alias pertama
+        count = facts.follows[a, a]
+        value = dependency(facts.follows, a, a)
+        computed = (
+            f"|{a}>{a}| = {integer(count)}, jadi {a}⇒{a} = {integer(count)} / "
+            f"({integer(count)} + 1) {approx(value)}"
+        )
+        ok = value >= params.loop1_threshold and count >= params.min_frequency
+        decision = (
+            f"{a}⇒{a} = {decimal(value)} "
+            f"{'≥' if value >= params.loop1_threshold else '<'} {threshold} dan "
+            f"|{a}>{a}| = {integer(count)} "
+            f"{'≥' if count >= params.min_frequency else '<'} {minimum}, jadi loop "
+            f"{a} {'diterima' if ok else 'ditolak'}"
+        )
+    else:
+        computed = (
+            "Tidak ada aktivitas yang terjadi dua kali berturut-turut, jadi |a>a| = 0 "
+            "untuk semua a dan tidak ada loop panjang 1."
+        )
+        decision = None
+    return formula_card(
+        [
+            FormulaPart(
+                expression="a⇒a = |a>a| / (|a>a| + 1)",
+                reading=(
+                    "Pengulangan langsung hanya punya satu arah, jadi yang dipakai "
+                    "hanya jumlah pengulangannya. Makin sering berulang, makin dekat "
+                    "ke 1."
+                ),
+                example=computed,
+            ),
+            FormulaPart(
+                expression=(
+                    "loop diterima  ⇔  a⇒a ≥ loop1_threshold dan |a>a| ≥ min_frequency"
+                ),
+                reading="Loop dipakai hanya bila nilainya cukup tinggi dan cukup sering.",
+                example=decision,
+            ),
+        ],
+        [
+            ("a⇒a", "dependency loop panjang 1"),
+            ("|a>a|", "berapa kali a langsung diikuti a lagi"),
+            "⇔", AT_LEAST,
+        ],
+    )
+
+
+def _loop2_card(facts: LogFacts, params: HeuristicParameters) -> FormulaCard:
+    candidates = _loop2_candidates(facts)
+    loops = facts.short_loops
+    if candidates:
+        a, b = max(candidates, key=lambda pair: _loop2_count(facts, *pair))
+        ab, ba = loops[a, b], loops[b, a]
+        total = ab + ba
+        value = loop2_dependency(loops, a, b)
+        counted = (
+            f"pola {a},{b},{a} terjadi {integer(ab)} kali dan {b},{a},{b} {integer(ba)} "
+            "kali"
+        )
+        computed = (
+            f"{a}⇒₂{b} = ({integer(ab)} + {integer(ba)}) / ({integer(ab)} + "
+            f"{integer(ba)} + 1) = {integer(total)} / {integer(total + 1)} {approx(value)}"
+        )
+        ok = (a, b) in find_loop2_pairs(facts, params)
+        decision = (
+            f"{a}⇒₂{b} {'≥' if value >= params.loop2_threshold else '<'} "
+            f"{_short(params.loop2_threshold)} dan {integer(total)} "
+            f"{'≥' if total >= params.min_frequency else '<'} "
+            f"{integer(params.min_frequency)}, jadi arc {a} → {b} dan {b} → {a} "
+            f"{'diterima' if ok else 'ditolak'}"
+        )
+    else:
+        counted = "Tidak ada pola a,b,a di event log, jadi tidak ada loop panjang 2."
+        computed = decision = None
+    return formula_card(
+        [
+            FormulaPart(
+                expression="|a>>b| = banyaknya pola a, b, a berturut-turut di seluruh log",
+                reading="Hitung berapa kali a, lalu b, lalu a lagi terjadi berturut-turut.",
+                example=counted,
+            ),
+            FormulaPart(
+                expression="a⇒₂b = (|a>>b| + |b>>a|) / (|a>>b| + |b>>a| + 1)",
+                reading=(
+                    "Kedua arah dijumlahkan, bukan dikurangi, karena pada loop "
+                    "bergantian keduanya memang sama-sama terjadi. Makin sering "
+                    "polanya, makin dekat ke 1."
+                ),
+                example=computed,
+            ),
+            FormulaPart(
+                expression=(
+                    "loop diterima  ⇔  a⇒₂b ≥ loop2_threshold dan "
+                    "|a>>b| + |b>>a| ≥ min_frequency"
+                ),
+                reading="Loop dipakai hanya bila nilainya cukup tinggi dan cukup sering.",
+                example=decision,
+            ),
+        ],
+        [
+            ("|a>>b|", "berapa kali pola a, b, a terjadi"),
+            ("a⇒₂b", "dependency loop panjang 2"),
+            "⇔", AT_LEAST,
+        ],
+    )
+
+
+def _selection_card(
+    facts: LogFacts, params: HeuristicParameters, graph: DependencyGraph
+) -> FormulaCard:
+    decisions = graph.decisions
+    counts = Counter(d.status for d in decisions)
+    summary = (
+        f"{integer(len(decisions))} kandidat: {integer(counts[ACCEPTED])} diterima, "
+        f"{integer(counts[REJECTED])} ditolak"
+    )
+    if counts[FORCED]:
+        summary += f", {integer(counts[FORCED])} dipaksa oleh all_tasks_connected"
+
+    def rejected_by(name: str, describe: Callable[[ArcDecision], str]) -> str:
+        found = [
+            d for d in decisions if d.status == REJECTED and name in d.note
+        ]
+        if not found:
+            return "tidak ada kandidat yang ditolak karena syarat ini"
+        d = found[0]  # yang paling sering
+        return (
+            f"{integer(len(found))} kandidat ditolak karena syarat ini, misalnya "
+            f"{d.link[0]} → {d.link[1]}: {describe(d)}"
+        )
+
+    def gap(d: ArcDecision) -> str:
+        a, b = d.link
+        # Sama dengan _apply_thresholds: pembanding hanya arc yang cukup sering.
+        frequent = [
+            (link, dependency(facts.follows, *link))
+            for link, count in facts.follows.items()
+            if link[0] != link[1] and count >= params.min_frequency
+        ]
+        best_out = max(v for (x, _), v in frequent if x == a)
+        best_in = max(v for (_, y), v in frequent if y == b)
+        return (
+            f"terbaik_keluar({a}) = {decimal(best_out)}, terbaik_masuk({b}) = "
+            f"{decimal(best_in)}, jadi {decimal(min(best_out, best_in))} − "
+            f"{decimal(d.dependency)} = {decimal(min(best_out, best_in) - d.dependency)} "
+            f"> {_short(params.relative_to_best)}"
+        )
+
+    threshold = _short(params.dependency_threshold)
+    minimum = integer(params.min_frequency)
+    return formula_card(
+        [
+            FormulaPart(
+                expression="a → b diterima  ⇔  a⇒b > 0 dan lolos (1), (2), dan (3)",
+                reading=(
+                    "Setiap pasangan dengan dependency positif adalah kandidat. Arc "
+                    "hanya dipakai bila lolos ketiga saringan di bawah."
+                ),
+                example=summary,
+            ),
+            FormulaPart(
+                expression="(1)  a⇒b ≥ dependency_threshold",
+                reading="Dependency harus cukup tinggi: urutan a lalu b harus jelas.",
+                example=f"dependency_threshold = {threshold}; " + rejected_by(
+                    "dependency_threshold",
+                    lambda d: f"{decimal(d.dependency)} < {threshold}",
+                ),
+            ),
+            FormulaPart(
+                expression="(2)  |a>b| ≥ min_frequency",
+                reading=(
+                    "Arc harus cukup sering terjadi. Inilah yang menyaring noise: "
+                    "urutan yang jarang tidak masuk model, walaupun dependency-nya tinggi."
+                ),
+                example=f"min_frequency = {minimum}; " + rejected_by(
+                    "min_frequency",
+                    lambda d: f"{integer(d.frequency)} kali < {minimum}",
+                ),
+            ),
+            FormulaPart(
+                expression=(
+                    "(3)  min(terbaik_keluar(a), terbaik_masuk(b)) − a⇒b ≤ relative_to_best"
+                ),
+                reading=(
+                    "Arc tidak boleh jauh lebih lemah daripada arc terbaik yang keluar "
+                    "dari a, atau arc terbaik yang masuk ke b; cukup dekat dengan salah "
+                    "satunya. Pembandingnya hanya arc yang lolos syarat (2)."
+                ),
+                example=f"relative_to_best = {_short(params.relative_to_best)}; "
+                + rejected_by("relative_to_best", gap),
+            ),
+        ],
+        [
+            ("→", "arc: b dipicu oleh a"), DEPENDENCY_SYMBOL, "|a>b|", "⇔", AT_LEAST,
+            ("≤", "lebih kecil atau sama dengan"),
+            ("terbaik_keluar(a)", "dependency tertinggi dari a ke aktivitas mana pun"),
+            ("terbaik_masuk(b)", "dependency tertinggi dari aktivitas mana pun ke b"),
+        ],
+    )
+
+
+def _graph_card(
+    facts: LogFacts, params: HeuristicParameters, graph: DependencyGraph
+) -> FormulaCard:
+    chosen = [d for d in graph.decisions if d.status != REJECTED]
+    if chosen:
+        d = chosen[0]
+        arcs = (
+            f"{integer(len(chosen))} arc, misalnya {d.link[0]} → {d.link[1]} "
+            f"(dependency {decimal(d.dependency)}, {integer(d.frequency)} kali)"
+        )
+    else:
+        arcs = "Tidak ada arc yang lolos seleksi."
+    minimum = integer(params.min_frequency)
+
+    def boundary(counts: Counter, chosen: set[str], label: str) -> str:
+        members = ordered(chosen)
+        text = f"{label} = {set_text(members)}"
+        dropped = [a for a in ordered(counts) if a not in chosen]
+        if all(counts[a] < params.min_frequency for a in members):
+            return (
+                f"tidak ada yang mencapai {minimum} case, jadi dipakai yang paling "
+                f"sering: {text}"
+            )
+        if dropped:
+            listed = listing([f"{a} ({integer(counts[a])} case)" for a in dropped])
+            text += f"; {listed} di bawah {minimum} case, jadi tidak dipakai"
+        return text
+
+    return formula_card(
+        [
+            FormulaPart(
+                expression="D = { a → b | a → b diterima atau dipaksa di langkah seleksi }",
+                reading=(
+                    "Dependency graph D berisi semua arc yang lolos seleksi: peta "
+                    "aktivitas mana yang memicu aktivitas mana."
+                ),
+                example=arcs,
+            ),
+            FormulaPart(
+                expression="Awal = { a | jumlah case yang dimulai dengan a ≥ min_frequency }",
+                reading=(
+                    "Aktivitas awal juga disaring, supaya awal yang hanya terjadi di "
+                    "sedikit case tidak dianggap pintu masuk proses."
+                ),
+                example=boundary(facts.starts, graph.starts, "Awal"),
+            ),
+            FormulaPart(
+                expression="Akhir = { a | jumlah case yang diakhiri dengan a ≥ min_frequency }",
+                reading="Aktivitas akhir disaring dengan cara yang sama.",
+                example=boundary(facts.ends, graph.ends, "Akhir"),
+            ),
+        ],
+        [("→", "arc: b dipicu oleh a"), "{ | }", AT_LEAST],
+    )
+
+
+def _gateway_card(params: HeuristicParameters, sides: list[Side]) -> FormulaCard:
+    threshold = _short(params.and_threshold)
+
+    def example(kind: str) -> str:
+        side = next((s for s in sides if s.kind == kind), None)
+        if side is None:
+            direction = "keluar" if kind == "split" else "masuk"
+            return f"Tidak ada aktivitas dengan lebih dari satu cabang {direction}."
+        m = side.measures[0]
+        a, b, c = side.activity, m.first, m.second
+        name = f"{a}⇒({b}∧{c})" if kind == "split" else f"({b}∧{c})⇒{a}"
+        return (
+            f"{kind} {a}, cabang {b} dan {c}: {name} = ({integer(m.between[0])} + "
+            f"{integer(m.between[1])}) / ({integer(m.beside[0])} + "
+            f"{integer(m.beside[1])} + 1) {approx(m.value)} "
+            f"{'≥' if m.is_and else '<'} {threshold}, jadi {'AND' if m.is_and else 'XOR'}"
+        )
+
+    return formula_card(
+        [
+            FormulaPart(
+                expression="split:  a⇒(b∧c) = (|b>c| + |c>b|) / (|a>b| + |a>c| + 1)",
+                reading=(
+                    "Untuk dua cabang b dan c yang keluar dari a: seberapa sering b dan "
+                    "c bersebelahan, dibandingkan dengan seberapa sering a diikuti b "
+                    "atau c. Nilai ≥ and_threshold berarti b dan c sama-sama dijalankan "
+                    "(AND); di bawahnya, hanya salah satu (XOR)."
+                ),
+                example=example("split"),
+            ),
+            FormulaPart(
+                expression="join:  (b∧c)⇒a = (|b>c| + |c>b|) / (|b>a| + |c>a| + 1)",
+                reading="Sama, untuk dua cabang b dan c yang masuk ke a.",
+                example=example("join"),
+            ),
+        ],
+        [
+            ("∧", "dan: kedua cabang dijalankan dalam case yang sama"), "|a>b|",
+            AT_LEAST,
+        ],
+    )
+
+
+def _conversion_card(before: DraftNet, after: DraftNet) -> FormulaCard:
+    kept = {silent.id for silent in after.silents}
+    removed = [s for s in before.silents if s.id not in kept]
+    total = integer(len(before.silents))
+    created = (
+        f"sebelum penyederhanaan ada {total} τ: satu untuk setiap arc dependency, "
+        "ditambah τ dari source dan ke sink"
+    )
+    result = f"{integer(len(removed))} dari {total} τ dihapus, {integer(len(kept))} dipertahankan"
+    if removed:
+        s = removed[0]
+        result += (
+            f". Misalnya {s.label}: place {before.places[s.inputs[0]]} dan "
+            f"{before.places[s.outputs[0]]} digabung menjadi satu"
+        )
+    return formula_card(
+        [
+            FormulaPart(
+                expression="τ(a,b) :  out(a) → in(b)",
+                reading=(
+                    "Untuk setiap arc a → b dibuat satu silent transition τ(a,b) yang "
+                    "memindahkan token dari place output a ke place input b."
+                ),
+                example=created,
+            ),
+            FormulaPart(
+                expression="τ dihapus  ⇔  •τ = { p }, τ• = { q }, p• = { τ }, dan •q = { τ }",
+                reading=(
+                    "τ dihapus bila ia hanya punya satu place asal p dan satu place "
+                    "tujuan q, satu-satunya yang mengambil token dari p, dan "
+                    "satu-satunya yang menaruh token ke q. Lalu p dan q digabung tanpa "
+                    "mengubah perilaku model."
+                ),
+                example=result,
+            ),
+        ],
+        [
+            "τ", ("out(a), in(b)", "place output a dan place input b"),
+            ("•τ, τ•", "place asal dan place tujuan τ"),
+            ("p•", "semua transition yang mengambil token dari place p"),
+            ("•q", "semua transition yang menaruh token ke place q"),
+            "⇔",
         ],
     )

@@ -225,6 +225,7 @@ export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
   const stepViewer = result && (
     <StepViewer
       steps={result.steps}
+      method={method}
       activeIndex={activeIndex}
       onActiveIndexChange={changeStep}
       showAll={showAll}

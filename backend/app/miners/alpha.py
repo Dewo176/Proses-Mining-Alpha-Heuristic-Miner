@@ -4,7 +4,7 @@ Bagian pertama file ini berisi algoritmanya, bagian kedua mengubah setiap hasil
 antara menjadi `Step` yang bisa dibaca pengguna.
 """
 
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from itertools import combinations, product
@@ -16,6 +16,11 @@ from app.core.log_facts import LogFacts, encode_log
 from app.core.petri_net import PetriNet, Place, Transition, make_arc, transition_id
 from app.core.steps import (
     NOT_FORMED,
+    FormulaCard,
+    FormulaPart,
+    formula_card,
+    listing,
+    set_text,
     Highlight,
     MAX_DISPLAY_ITEMS,
     Reveal,
@@ -329,6 +334,7 @@ def _event_log_step(facts: LogFacts) -> Step:
             f"diikuti oleh {integer(top_count)} case."
         ),
         formula="L = [σ₁ × n₁, σ₂ × n₂, ...]",
+        formula_card=_event_log_card(facts),
         blocks=[
             table(
                 "Varian dari yang paling sering",
@@ -358,6 +364,7 @@ def _activity_sets_step(facts: LogFacts, names: dict[str, str]) -> Step:
             "T_L = {t | ∃σ∈L: t∈σ},  T_I = {t | ∃σ∈L: t = first(σ)},  "
             "T_O = {t | ∃σ∈L: t = last(σ)}"
         ),
+        formula_card=_activity_sets_card(facts, names),
         blocks=[
             sets(
                 T_L=facts.activities,
@@ -398,6 +405,7 @@ def _directly_follows_step(facts: LogFacts) -> Step:
             "sebabnya Alpha Miner peka terhadap noise."
         ),
         formula="a > b  ⇔  ∃σ = ⟨t₁,...,tₙ⟩ ∈ L, ∃i: tᵢ = a dan tᵢ₊₁ = b",
+        formula_card=_directly_follows_card(facts),
         blocks=[
             table(
                 "Pasangan directly-follows",
@@ -424,6 +432,7 @@ def _footprint_step(facts: LogFacts, footprint: Footprint) -> Step:
             "a → b ⇔ a > b dan tidak b > a;  a || b ⇔ a > b dan b > a;  "
             "a # b ⇔ tidak a > b dan tidak b > a"
         ),
+        formula_card=_footprint_card(facts, footprint),
         blocks=[
             TableBlock(
                 caption="Footprint matrix",
@@ -476,6 +485,7 @@ def _x_l_step(search: PairSearch) -> Step:
             "X_L = {(A,B) | A,B ≠ ∅, ∀a∈A ∀b∈B: a → b, "
             "∀a₁,a₂∈A: a₁ # a₂, ∀b₁,b₂∈B: b₁ # b₂}"
         ),
+        formula_card=_x_l_card(search),
         blocks=blocks,
     )
 
@@ -528,6 +538,7 @@ def _y_l_step(search: PairSearch) -> Step:
         formula=(
             "Y_L = {(A,B)∈X_L | ∀(A',B')∈X_L: A⊆A' dan B⊆B' ⇒ (A,B) = (A',B')}"
         ),
+        formula_card=_y_l_card(search),
         blocks=blocks,
         highlight=Highlight(
             places=[f"p{number}" for number in range(1, len(search.maximal) + 1)]
@@ -555,6 +566,7 @@ def _places_step(net: PetriNet) -> Step:
             "p({a},{b,e}) berarti place di antara a dan pilihan b atau e."
         ),
         formula="P_L = {p(A,B) | (A,B)∈Y_L} ∪ {i_L, o_L}",
+        formula_card=_places_card(net),
         blocks=[
             table(
                 "Daftar place",
@@ -590,6 +602,7 @@ def _arcs_step(net: PetriNet) -> Step:
             "F_L = {(a,p(A,B)) | (A,B)∈Y_L, a∈A} ∪ {(p(A,B),b) | (A,B)∈Y_L, b∈B} "
             "∪ {(i_L,t) | t∈T_I} ∪ {(t,o_L) | t∈T_O}"
         ),
+        formula_card=_arcs_card(net),
         blocks=[
             sets(F_L=(f"({labels[a.source]}, {labels[a.target]})" for a in net.arcs))
         ],
@@ -608,6 +621,7 @@ def _petri_net_step(net: PetriNet) -> Step:
             "bila semua place yang masuk ke transition itu berisi token."
         ),
         formula="α(L) = (P_L, T_L, F_L)",
+        formula_card=_petri_net_card(net),
         blocks=[
             TextBlock(
                 content=(
@@ -790,3 +804,380 @@ def _noisy_parallel_pairs(facts: LogFacts, footprint: Footprint) -> list[NoisyPa
 
 def _names(transitions: list[Transition]) -> str:
     return ", ".join(f"{t.alias} ({t.label})" for t in transitions)
+
+
+# --------------------------------------------------------------------------
+# Kartu rumus: setiap bagian rumus, cara membacanya, dan contoh dari data
+# --------------------------------------------------------------------------
+
+def _event_log_card(facts: LogFacts) -> FormulaCard:
+    shown = ", ".join(f"{format_trace(t)} × {integer(n)}" for t, n in facts.traces[:2])
+    more = ", ..." if len(facts.traces) > 2 else ""
+    return formula_card(
+        [
+            FormulaPart(
+                expression="L = [σ₁ × n₁, σ₂ × n₂, ...]",
+                reading=(
+                    "Event log L ditulis sebagai daftar varian. Setiap varian adalah "
+                    "satu trace σ (urutan aktivitas), diikuti n, yaitu jumlah case "
+                    "yang menjalani urutan itu."
+                ),
+                example=(
+                    f"L = [{shown}{more}]: {integer(len(facts.traces))} varian dari "
+                    f"{integer(facts.num_cases)} case."
+                ),
+            )
+        ],
+        ["L", "σ", "⟨ ⟩", "×"],
+    )
+
+
+def _boundary_example(
+    counts: Counter, names: dict[str, str], total: int, side: str
+) -> str:
+    """Contoh T_I (side "dimulai") atau T_O (side "diakhiri")."""
+    label = "T_I" if side == "dimulai" else "T_O"
+    members = ordered(counts)
+    result = f"jadi {label} = {set_text(members)}"
+    if len(members) == 1:
+        a = members[0]
+        return f"semua {integer(total)} case {side} dengan {a} ({names[a]}), {result}"
+    ranked = sorted(members, key=lambda a: (-counts[a], alias_key(a)))
+    parts = [f"{integer(counts[a])} case dengan {a} ({names[a]})" for a in ranked]
+    return f"{listing(parts)}, {result}. Satu case saja sudah cukup untuk masuk {label}."
+
+
+def _activity_sets_card(facts: LogFacts, names: dict[str, str]) -> FormulaCard:
+    total = facts.num_cases
+    return formula_card(
+        [
+            FormulaPart(
+                expression="T_L = { t | ∃σ ∈ L : t ∈ σ }",
+                reading=(
+                    "T_L berisi setiap aktivitas t yang muncul di setidaknya satu "
+                    "trace σ dalam log L."
+                ),
+                example=(
+                    f"{integer(len(facts.activities))} aktivitas muncul di log, "
+                    f"jadi T_L = {set_text(facts.activities)}"
+                ),
+            ),
+            FormulaPart(
+                expression="T_I = { t | ∃σ ∈ L : t = first(σ) }",
+                reading=(
+                    "T_I berisi setiap aktivitas t yang menjadi aktivitas PERTAMA di "
+                    "setidaknya satu trace σ dalam log L."
+                ),
+                example=_boundary_example(facts.starts, names, total, "dimulai"),
+            ),
+            FormulaPart(
+                expression="T_O = { t | ∃σ ∈ L : t = last(σ) }",
+                reading=(
+                    "T_O berisi setiap aktivitas t yang menjadi aktivitas TERAKHIR di "
+                    "setidaknya satu trace σ dalam log L."
+                ),
+                example=_boundary_example(facts.ends, names, total, "diakhiri"),
+            ),
+        ],
+        [
+            "{ | }", "t", "∃", "σ", "∈", "L", ":",
+            ("first(σ), last(σ)", "aktivitas pertama dan terakhir di trace σ"),
+        ],
+    )
+
+
+def _directly_follows_card(facts: LogFacts) -> FormulaCard:
+    ranked = sorted(
+        facts.follows.items(),
+        key=lambda item: (-item[1], alias_key(item[0][0]), alias_key(item[0][1])),
+    )
+    if not ranked:
+        example = "Tidak ada trace dengan dua aktivitas atau lebih, jadi tidak ada relasi >."
+    else:
+        (a, b), count = ranked[0]
+        example = f"{a} > {b} terjadi {integer(count)} kali (paling sering)"
+        (x, y), rare = ranked[-1]
+        if rare < count:
+            example += (
+                f", sedangkan {x} > {y} hanya {integer(rare)} kali. Bagi Alpha Miner "
+                "keduanya sama: relasinya ADA."
+            )
+        else:
+            example += f", jadi {a} > {b} ADA."
+    return formula_card(
+        [
+            FormulaPart(
+                expression="a > b  ⇔  ∃σ = ⟨t₁, …, tₙ⟩ ∈ L, ∃i : tᵢ = a dan tᵢ₊₁ = b",
+                reading=(
+                    "a > b berlaku bila ada setidaknya satu trace σ di L dan satu "
+                    "posisi i, dengan aktivitas ke-i adalah a dan aktivitas tepat "
+                    "sesudahnya (ke-i+1) adalah b."
+                ),
+                example=example,
+            )
+        ],
+        [">", "⇔", "∃", "σ", "⟨ ⟩", "∈", "L", ("tᵢ", "aktivitas ke-i di trace σ")],
+    )
+
+
+def _footprint_card(facts: LogFacts, footprint: Footprint) -> FormulaCard:
+    pairs = [(a, b) for a in facts.activities for b in facts.activities if a != b]
+    follows = facts.follows
+
+    def first(relation: str) -> tuple[str, str] | None:
+        return next((p for p in pairs if footprint[p] == relation), None)
+
+    causal, parallel, unrelated = first(CAUSAL), first(PARALLEL), first(UNRELATED)
+    if causal:
+        a, b = causal
+        causal_text = (
+            f"{a} > {b} terjadi {integer(follows[a, b])} kali, {b} > {a} tidak pernah, "
+            f"jadi {a} → {b}"
+        )
+    else:
+        causal_text = "Tidak ada pasangan → di data ini."
+    if parallel:
+        a, b = parallel
+        forward, backward = follows[a, b], follows[b, a]
+        parallel_text = (
+            f"{a} > {b} terjadi {integer(forward)} kali dan {b} > {a} terjadi "
+            f"{integer(backward)} kali, jadi {a} || {b}"
+        )
+        common, rare = max(forward, backward), min(forward, backward)
+        if rare < NOISE_RATIO * common:
+            parallel_text += (
+                f". Arah yang jarang hanya {percent(rare, common)} dari arah "
+                "sebaliknya, jadi kemungkinan besar ini noise, bukan paralel sungguhan."
+            )
+    else:
+        parallel_text = "Tidak ada pasangan || di data ini."
+    if unrelated:
+        a, b = unrelated
+        unrelated_text = f"{a} dan {b} tidak pernah bersebelahan, jadi {a} # {b}"
+    else:
+        unrelated_text = "Semua pasangan pernah bersebelahan, jadi tidak ada #."
+    return formula_card(
+        [
+            FormulaPart(
+                expression="a → b  ⇔  a > b dan tidak b > a",
+                reading=(
+                    "a menyebabkan b bila b pernah langsung mengikuti a, tetapi a "
+                    "tidak pernah langsung mengikuti b."
+                ),
+                example=causal_text,
+            ),
+            FormulaPart(
+                expression="a || b  ⇔  a > b dan b > a",
+                reading=(
+                    "a dan b dianggap paralel bila keduanya pernah saling mengikuti, "
+                    "dari dua arah. Satu kejadian di tiap arah sudah cukup."
+                ),
+                example=parallel_text,
+            ),
+            FormulaPart(
+                expression="a # b  ⇔  tidak a > b dan tidak b > a",
+                reading="a dan b tidak berhubungan bila tidak pernah bersebelahan.",
+                example=unrelated_text,
+            ),
+        ],
+        ["→", "||", "#", ">", "⇔"],
+    )
+
+
+def _x_l_card(search: PairSearch) -> FormulaCard:
+    if search.pairs:
+        big = max(search.pairs, key=lambda pair: len(pair[0]) + len(pair[1]))
+        left, right = (ordered(side) for side in big)
+        name = format_pair(big)
+        summary = (
+            f"{integer(len(search.pairs))} pasangan memenuhi ketiga syarat, "
+            f"misalnya {name}."
+        )
+        causal = listing([f"{a} → {b}" for a in left for b in right], limit=4)
+        condition1 = f"{causal}, jadi syarat (1) terpenuhi untuk {name}"
+
+        def same_side(members: list[str], label: str) -> str:
+            if len(members) == 1:
+                return (
+                    f"di {name}, {label} = {set_text(members)} hanya berisi satu "
+                    "aktivitas, jadi syarat ini otomatis terpenuhi"
+                )
+            relations = listing(
+                [f"{x} # {y}" for x, y in combinations(members, 2)], limit=4
+            )
+            return f"di {name}, {relations}, jadi syarat ini terpenuhi"
+
+        condition2, condition3 = same_side(left, "A"), same_side(right, "B")
+    else:
+        summary = "Tidak ada pasangan yang memenuhi syarat."
+        condition1 = condition2 = condition3 = None
+    if search.rejected:
+        pair, reason = next(iter(search.rejected.items()))
+        summary += f" Contoh yang ditolak: {format_pair(pair)}, karena {reason}."
+    return formula_card(
+        [
+            FormulaPart(
+                expression="X_L = { (A,B) | A ≠ ∅, B ≠ ∅, syarat (1), (2), dan (3) }",
+                reading=(
+                    "X_L berisi semua pasangan kelompok aktivitas (A,B) yang tidak "
+                    "kosong dan memenuhi tiga syarat di bawah. Setiap pasangan adalah "
+                    "calon place: A adalah aktivitas sebelum place, B sesudahnya."
+                ),
+                example=summary,
+            ),
+            FormulaPart(
+                expression="(1)  ∀a ∈ A, ∀b ∈ B : a → b",
+                reading="Setiap aktivitas di A menyebabkan setiap aktivitas di B.",
+                example=condition1,
+            ),
+            FormulaPart(
+                expression="(2)  ∀a₁, a₂ ∈ A : a₁ # a₂",
+                reading=(
+                    "Sesama anggota A tidak pernah bersebelahan. Artinya, aktivitas "
+                    "di A adalah alternatif (hanya salah satu yang terjadi), bukan "
+                    "urutan."
+                ),
+                example=condition2,
+            ),
+            FormulaPart(
+                expression="(3)  ∀b₁, b₂ ∈ B : b₁ # b₂",
+                reading="Sesama anggota B juga tidak pernah bersebelahan.",
+                example=condition3,
+            ),
+        ],
+        ["{ | }", "A, B", "∅", "≠", "∀", "∈", ":", "→", "#"],
+    )
+
+
+def _y_l_card(search: PairSearch) -> FormulaCard:
+    maximal = set(search.maximal)
+    discarded = [pair for pair in search.pairs if pair not in maximal]
+    sizes = (
+        f"dari {integer(len(search.pairs))} pasangan X_L tersisa "
+        f"{integer(len(search.maximal))} di Y_L"
+    )
+    if discarded:
+        left, right = discarded[0]
+        cover = next(
+            big for big in search.maximal if left <= big[0] and right <= big[1]
+        )
+        example = (
+            f"{format_pair(discarded[0])} termuat di {format_pair(cover)}, jadi "
+            f"dibuang. Secara keseluruhan, {sizes}."
+        )
+    else:
+        example = f"Tidak ada pasangan yang termuat di pasangan lain, jadi Y_L = X_L: {sizes}."
+    return formula_card(
+        [
+            FormulaPart(
+                expression=(
+                    "Y_L = { (A,B) ∈ X_L | ∀(A′,B′) ∈ X_L : A ⊆ A′ dan B ⊆ B′  ⇒  "
+                    "(A,B) = (A′,B′) }"
+                ),
+                reading=(
+                    "Pasangan (A,B) dari X_L disimpan hanya bila tidak termuat di "
+                    "pasangan lain yang lebih besar: kalau ada (A′,B′) yang memuat A "
+                    "sekaligus B, pasangan itu harus (A,B) sendiri."
+                ),
+                example=example,
+            )
+        ],
+        [
+            "{ | }", "∈", "∀", ":", "⊆", ("⇒", "maka"),
+            ("A′, B′", "pasangan lain di X_L yang dibandingkan"),
+        ],
+    )
+
+
+def _places_card(net: PetriNet) -> FormulaCard:
+    middle = [p.label for p in net.places if p.type == "normal"]
+    count = integer(len(middle))
+    sample = f", misalnya {middle[0]}" if middle else ""
+    return formula_card(
+        [
+            FormulaPart(
+                expression="P_L = { p(A,B) | (A,B) ∈ Y_L } ∪ { i_L, o_L }",
+                reading=(
+                    "Setiap pasangan (A,B) di Y_L menjadi satu place p(A,B). Lalu "
+                    "ditambah dua place khusus: i_L tempat token pertama berada, dan "
+                    "o_L tempat token berakhir."
+                ),
+                example=(
+                    f"{count} pasangan Y_L menjadi {count} place{sample}; ditambah "
+                    f"i_L dan o_L, jadi {integer(len(net.places))} place."
+                ),
+            )
+        ],
+        ["{ | }", "p(A,B)", "∈", "∪", "i_L, o_L"],
+    )
+
+
+def _arcs_card(net: PetriNet) -> FormulaCard:
+    labels = {p.id: p.label for p in net.places}
+    labels |= {t.id: t.alias for t in net.transitions}
+    middle = {p.id for p in net.places if p.type == "normal"}
+    groups: list[list[str]] = [[], [], [], []]
+    for arc in net.arcs:
+        if arc.source == "i_L":
+            group = 2
+        elif arc.target == "o_L":
+            group = 3
+        else:
+            group = 0 if arc.target in middle else 1
+        groups[group].append(f"({labels[arc.source]}, {labels[arc.target]})")
+
+    def sample(group: list[str]) -> str:
+        return f"{integer(len(group))} arc: {listing(group)}" if group else "tidak ada"
+
+    total = " + ".join(integer(len(group)) for group in groups)
+    return formula_card(
+        [
+            FormulaPart(
+                expression="F_L = F₁ ∪ F₂ ∪ F₃ ∪ F₄",
+                reading="Arc dikumpulkan dari empat aturan di bawah, lalu digabung.",
+                example=f"{total} = {integer(len(net.arcs))} arc",
+            ),
+            FormulaPart(
+                expression="F₁ = { (a, p(A,B)) | (A,B) ∈ Y_L, a ∈ A }",
+                reading="Dari setiap aktivitas a di A, tarik arc ke place p(A,B).",
+                example=sample(groups[0]),
+            ),
+            FormulaPart(
+                expression="F₂ = { (p(A,B), b) | (A,B) ∈ Y_L, b ∈ B }",
+                reading="Dari place p(A,B), tarik arc ke setiap aktivitas b di B.",
+                example=sample(groups[1]),
+            ),
+            FormulaPart(
+                expression="F₃ = { (i_L, t) | t ∈ T_I }",
+                reading="Dari place awal i_L, tarik arc ke setiap aktivitas awal.",
+                example=sample(groups[2]),
+            ),
+            FormulaPart(
+                expression="F₄ = { (t, o_L) | t ∈ T_O }",
+                reading="Dari setiap aktivitas akhir, tarik arc ke place akhir o_L.",
+                example=sample(groups[3]),
+            ),
+        ],
+        ["∪", "{ | }", "∈", "p(A,B)", "i_L, o_L"],
+    )
+
+
+def _petri_net_card(net: PetriNet) -> FormulaCard:
+    return formula_card(
+        [
+            FormulaPart(
+                expression="α(L) = (P_L, T_L, F_L)",
+                reading=(
+                    "Hasil Alpha Miner untuk log L adalah petri net yang dibentuk "
+                    "dari tiga himpunan tadi: place (P_L), transition (T_L), dan arc "
+                    "(F_L)."
+                ),
+                example=(
+                    f"α(L) = ({integer(len(net.places))} place, "
+                    f"{integer(len(net.transitions))} transition, "
+                    f"{integer(len(net.arcs))} arc)"
+                ),
+            )
+        ],
+        [("α(L)", "hasil Alpha Miner untuk log L"), "L"],
+    )

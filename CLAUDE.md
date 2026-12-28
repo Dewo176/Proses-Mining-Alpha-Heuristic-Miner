@@ -51,8 +51,19 @@ jalankan `.venv\Scripts\python ..\frontend\src\test\fixtures\generate.py`.
 
 - Hasil: `algorithm`, `aliases` (alias → nama asli), `steps`, `petri_net`,
   `warnings`, `stats`; Heuristic juga `parameters`.
-- `step`: `id`, `title`, `explanation`, `formula` (boleh null), `blocks`,
-  `highlight`. Di dalam formula, spasi ganda memisahkan bagian-bagiannya.
+- `step`: `id`, `title`, `explanation`, `formula` (boleh null), `formula_card`
+  (boleh null), `blocks`, `highlight`. Di dalam formula, spasi ganda memisahkan
+  bagian-bagiannya.
+- `formula_card`: rumus yang dipecah per bagian, untuk dibaca pengguna. Isinya
+  `parts` (`expression`, `reading` = "Dibaca:", `example` = "Di data ini:" dengan
+  angka dari dataset, boleh null) dan `symbols` (`symbol`, `meaning`, hanya yang
+  dipakai di kartu itu; diperiksa test). Arti simbol umum ada di `SYMBOLS`
+  (`steps.py`). Semua langkah ber-`formula` punya kartu, ditambah Seleksi arc dan
+  Dependency graph. Bila ada kartu, layar (`FormulaCard.tsx`) dan PDF
+  (`formula_card()` di `export/blocks.py`) menampilkannya, bukan `formula`.
+  Penulisannya sama di keduanya (`formulaNotation.ts` / `_notation_markup`): `T_L`
+  menjadi subscript, subscript Unicode (t₁) diperbesar, huruf tunggal di rumus
+  miring. Nama parameter seperti `min_frequency` tidak tersentuh.
 - `blocks` ada tiga jenis. Penampilnya satu di layar (`BlockRenderer.tsx`) dan
   satu di PDF (`export/blocks.py`); keduanya harus tetap sejalan.
   - `table`: `caption`, `columns`, `rows`, `cell_styles` (boleh null, ukurannya

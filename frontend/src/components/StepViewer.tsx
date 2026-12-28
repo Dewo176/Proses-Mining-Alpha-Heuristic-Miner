@@ -2,11 +2,15 @@ import { ChevronLeft, ChevronRight, List, Rows3 } from 'lucide-react'
 import { useRef } from 'react'
 import type { Step } from '../api/types'
 import { cn } from '../lib/utils'
+import type { Method } from '../features/mining/MethodSwitch'
 import { BlockRenderer } from './BlockRenderer'
+import { FormulaCard } from './FormulaCard'
 import { Button } from './ui/button'
 
 interface Props {
   steps: Step[]
+  /** Menentukan warna aksen contoh "Di data ini" di kartu rumus. */
+  method: Method
   activeIndex: number
   onActiveIndexChange: (index: number) => void
   showAll: boolean
@@ -19,6 +23,7 @@ interface Props {
 
 export function StepViewer({
   steps,
+  method,
   activeIndex,
   onActiveIndexChange,
   showAll,
@@ -84,7 +89,7 @@ export function StepViewer({
       {showAll ? (
         <div className="divide-y divide-line px-6">
           {steps.map((step, index) => (
-            <StepContent key={step.id} step={step} number={index + 1} />
+            <StepContent key={step.id} step={step} number={index + 1} method={method} />
           ))}
         </div>
       ) : (
@@ -118,7 +123,7 @@ export function StepViewer({
             </ol>
           </nav>
           <div className="min-w-0 px-6">
-            <StepContent step={steps[activeIndex]} number={activeIndex + 1} />
+            <StepContent step={steps[activeIndex]} number={activeIndex + 1} method={method} />
           </div>
         </div>
       )}
@@ -126,17 +131,21 @@ export function StepViewer({
   )
 }
 
-function StepContent({ step, number }: { step: Step; number: number }) {
+function StepContent({ step, number, method }: { step: Step; number: number; method: Method }) {
   return (
     <article className="space-y-5 py-6">
       <h3 className="text-xl font-semibold tracking-tight">
         {number}. {step.title}
       </h3>
       <p className="max-w-[75ch] leading-relaxed text-ink/90">{step.explanation}</p>
-      {step.formula && (
-        <pre className="w-fit max-w-full rounded-lg bg-[#0f172a] px-4 py-3 font-mono text-sm whitespace-pre-wrap text-[#e2e8f0] dark:border dark:border-line">
-          {step.formula}
-        </pre>
+      {step.formula_card ? (
+        <FormulaCard card={step.formula_card} method={method} />
+      ) : (
+        step.formula && (
+          <pre className="w-fit max-w-full rounded-lg bg-[#0f172a] px-4 py-3 font-mono text-sm whitespace-pre-wrap text-[#e2e8f0] dark:border dark:border-line">
+            {step.formula}
+          </pre>
+        )
       )}
       {step.blocks.map((block, index) => (
         <BlockRenderer key={index} block={block} />

@@ -105,11 +105,33 @@ export interface Highlight {
   arcs: string[]
 }
 
+/** Satu bagian rumus. Di `expression`, `T_L` berarti T dengan subscript L. */
+export interface FormulaPart {
+  expression: string
+  /** "Dibaca:" dalam bahasa sehari-hari. */
+  reading: string
+  /** "Di data ini:" dengan angka dari dataset; null bila tidak ada contoh. */
+  example: string | null
+}
+
+export interface FormulaSymbol {
+  symbol: string
+  meaning: string
+}
+
+export interface FormulaCard {
+  parts: FormulaPart[]
+  /** Hanya simbol yang dipakai di rumus langkah itu. */
+  symbols: FormulaSymbol[]
+}
+
 export interface Step {
   id: string
   title: string
   explanation: string
   formula: string | null
+  /** Rumus per bagian beserta cara membaca dan contohnya; null bila tidak ada. */
+  formula_card: FormulaCard | null
   blocks: Block[]
   highlight: Highlight
   /** Bagian petri net yang sudah terlihat pada langkah ini (mode wizard). */

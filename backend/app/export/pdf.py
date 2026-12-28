@@ -50,6 +50,7 @@ from app.export.blocks import (
     STEP_TITLE,
     data_table,
     formula,
+    formula_card,
     has_unsupported_characters,
     is_wide,
     key_values,
@@ -119,7 +120,7 @@ def build_pdf(
         NextPageTemplate(orientation),
         PageBreak(),
         *_petri_net_page(result, image, scale, aliases),
-        *_steps(result.steps, orientation),
+        *_steps(result.steps, orientation, result.algorithm),
     ]
     with _build_lock:
         document.build(story, canvasmaker=make_canvas)
@@ -434,7 +435,7 @@ class _Legend(Flowable):
 # Langkah perhitungan
 # --------------------------------------------------------------------------
 
-def _steps(steps: list[Step], orientation: str) -> list[Flowable]:
+def _steps(steps: list[Step], orientation: str, algorithm: str) -> list[Flowable]:
     """`orientation` adalah orientasi halaman petri net, tempat langkah menyambung."""
     story: list[Flowable] = []
     for number, step in enumerate(steps, start=1):
@@ -455,9 +456,15 @@ def _steps(steps: list[Step], orientation: str) -> list[Flowable]:
             paragraph(step.explanation),
             Spacer(0, GAP),
         ]
-        if step.formula:
+        if step.formula_card:
+            intro += [formula_card(step.formula_card, width, algorithm), Spacer(0, GAP)]
+        elif step.formula:
             intro += [formula(step.formula, width), Spacer(0, GAP)]
         story += [CondPageBreak(70 * mm), KeepTogether(intro)]
         for block in step.blocks:
             story += render_block(block, width)
+    # Jarak setelah block terakhir bisa jatuh tepat di batas halaman dan
+    # membuat halaman kosong di akhir laporan.
+    while story and isinstance(story[-1], Spacer):
+        story.pop()
     return story

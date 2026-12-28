@@ -11,7 +11,14 @@ from pypdf import PdfReader
 
 from app.core.steps import Step, table
 from app.export import image as image_module
-from app.export.blocks import PORTRAIT_WIDTH, formula, is_wide, render_block
+from app.export.blocks import (
+    NOTATION,
+    PORTRAIT_WIDTH,
+    UNICODE_SUBSCRIPTS,
+    formula,
+    is_wide,
+    render_block,
+)
 from app.export.pdf import pdf_filename
 
 REAL_DATASET = Path(__file__).parent.parent / "data" / "Insurance_claims_event_log.csv"
@@ -72,6 +79,18 @@ def squash(text: str) -> str:
     return re.sub(r"\s+", "", text)
 
 
+def as_printed(text: str) -> str:
+    """Teks kartu rumus seperti terbaca dari PDF: T_L tercetak T dan L kecil."""
+
+    def plain(match: re.Match) -> str:
+        base, subscript, unicode_subscript = match.groups()
+        if unicode_subscript:
+            return unicode_subscript.translate(UNICODE_SUBSCRIPTS)
+        return base + (subscript or "")
+
+    return squash(NOTATION.sub(plain, text))
+
+
 def check_report(client, dataset_id, method, response):
     reader, text = read_pdf(response)
     assert len(reader.pages) > 3
@@ -79,7 +98,17 @@ def check_report(client, dataset_id, method, response):
     for number, step in enumerate(result["steps"], start=1):
         assert squash(f"{number}. {step['title']}") in text
         assert squash(step["explanation"]) in text
-        assert squash(step["formula"] or "") in text
+        card = step["formula_card"]
+        if card is None:
+            assert squash(step["formula"] or "") in text
+            continue
+        for part in card["parts"]:
+            assert as_printed(part["expression"]) in text
+            assert as_printed("Dibaca: " + part["reading"]) in text
+            if part["example"]:
+                assert as_printed("Di data ini: " + part["example"]) in text
+        for symbol in card["symbols"]:
+            assert as_printed(f"{symbol['symbol']} = {symbol['meaning']}") in text
     for warning in result["warnings"]:
         assert squash(warning["message"]) in text
     assert "→" in text and "⇒" in text

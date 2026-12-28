@@ -29,6 +29,7 @@ from reportlab.platypus import (
 from app.core.steps import (
     Block,
     CellStyle,
+    FormulaCard,
     SetItem,
     SetsBlock,
     Step,
@@ -39,7 +40,8 @@ from app.core.steps import (
 )
 
 SANS, BOLD, MONO = "DejaVuSans", "DejaVuSans-Bold", "DejaVuSansMono"
-for _name in (SANS, BOLD, MONO):
+ITALIC = "DejaVuSans-Oblique"
+for _name in (SANS, BOLD, MONO, ITALIC):
     pdfmetrics.registerFont(
         TTFont(_name, Path(__file__).parent / "fonts" / f"{_name}.ttf")
     )
@@ -86,6 +88,24 @@ SETS = ParagraphStyle(
     "sets", BODY, fontName=MONO, fontSize=9, leftIndent=12, firstLineIndent=-12
 )
 
+# Kartu rumus. Warna "Di data ini" mengikuti metode, sama dengan --alpha-ink dan
+# --heuristic-ink di layar.
+ACCENT_INK = {"alpha": "#6d28d9", "heuristic": "#0f766e"}
+EXPRESSION = ParagraphStyle("expression", BODY, fontSize=10.5, leading=15)
+READING = ParagraphStyle("reading", BODY, fontSize=9, leading=13)
+SYMBOL_NOTE = ParagraphStyle("symbols", NOTE, leading=12.5)
+
+# Penulisan rumus, sama dengan formulaNotation.ts: T_L menjadi T dengan subscript
+# L, dan huruf tunggal di rumus dicetak miring sebagai variabel. Nama parameter
+# seperti min_frequency tidak tersentuh karena hurufnya tidak berdiri sendiri.
+# Karakter subscript Unicode (t₁, tᵢ₊₁) juga dijadikan subscript biasa, karena
+# glyph-nya di font terlalu kecil untuk dibaca.
+NOTATION = re.compile(
+    r"(?<![A-Za-z0-9_])([A-Za-z])(?:_([A-Za-z0-9]{1,2}))?(?![A-Za-z0-9_])"
+    r"|([\u2080-\u208b\u1d62\u2099\u2c7c]+)"
+)
+UNICODE_SUBSCRIPTS = str.maketrans("₀₁₂₃₄₅₆₇₈₉₊₋ᵢₙⱼ", "0123456789+-inj")
+
 GAP = 10  # jarak antar block
 CELL_PADDING = 5
 # Kolom teks yang lebih panjang dari ini dilipat, bukan dianggap melebarkan tabel.
@@ -98,13 +118,89 @@ KEEP_TOGETHER_ROWS = 15
 TRUNCATED = re.compile(r"^(.*) \(ditampilkan (\d+) dari (\d+) baris\)$", re.DOTALL)
 
 
-def paragraph(text: str, style: ParagraphStyle = BODY) -> Paragraph:
-    # Spasi ganda di formula punya arti; tanpa ini ReportLab menyatukannya.
-    markup = escape(text).replace("  ", "\u00a0 ").replace("\n", "<br/>")
+def paragraph(
+    text: str,
+    style: ParagraphStyle = BODY,
+    *,
+    notation: bool = False,
+    variables: bool = False,
+    label: str | None = None,
+) -> Paragraph:
+    """`notation`: tulis T_L dengan subscript; `variables`: huruf tunggal miring.
+
+    `label` dicetak tebal di depan teks, misalnya "Dibaca:".
+    """
+    markup = _notation_markup(text, variables) if notation else _escape(text)
+    if label:
+        markup = f'<font name="{BOLD}">{_escape(label)}</font> {markup}'
+    markup = markup.replace("\n", "<br/>")
     if style.fontName == MONO:
         # Panah di font mono sangat kecil, sehingga ⇒ sulit dibedakan dari →.
         markup = re.sub("[←→⇒⇔]+", rf'<font name="{SANS}">\g<0></font>', markup)
     return Paragraph(markup, style)
+
+
+def _escape(text: str) -> str:
+    # Spasi ganda di formula punya arti; tanpa ini ReportLab menyatukannya.
+    return escape(text).replace("  ", "\u00a0 ")
+
+
+def _notation_markup(text: str, variables: bool) -> str:
+    pieces, last = [], 0
+    for match in NOTATION.finditer(text):
+        base, subscript, unicode_subscript = match.groups()
+        if base and not subscript and not variables:
+            continue
+        pieces.append(_escape(text[last : match.start()]))
+        if unicode_subscript:
+            subscript = unicode_subscript.translate(UNICODE_SUBSCRIPTS)
+        elif variables:
+            pieces.append(f'<font name="{ITALIC}">{base}</font>')
+        else:
+            pieces.append(base)
+        if subscript:
+            pieces.append(f"<sub>{subscript}</sub>")
+        last = match.end()
+    pieces.append(_escape(text[last:]))
+    return "".join(pieces)
+
+
+def formula_card(card: FormulaCard, width: float, algorithm: str) -> Table:
+    """Pasangan FormulaCard.tsx: tiap bagian rumus, cara membaca, dan contohnya."""
+    example_style = ParagraphStyle(
+        "example", READING, textColor=colors.HexColor(ACCENT_INK[algorithm])
+    )
+    rows = []
+    for part in card.parts:
+        cell = [
+            paragraph(part.expression, EXPRESSION, notation=True, variables=True),
+            Spacer(0, 3),
+            paragraph(part.reading, READING, notation=True, label="Dibaca:"),
+        ]
+        if part.example:
+            cell += [
+                Spacer(0, 2),
+                paragraph(part.example, example_style, notation=True, label="Di data ini:"),
+            ]
+        rows.append([cell])
+    if card.symbols:
+        meanings = " · ".join(f"{s.symbol} = {s.meaning}" for s in card.symbols)
+        rows.append([paragraph(meanings, SYMBOL_NOTE, notation=True, label="Simbol:")])
+    result = Table(rows, colWidths=[width], hAlign="LEFT")
+    result.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), SOFT),
+                ("BOX", (0, 0), (-1, -1), 0.5, LINE),
+                ("LINEBELOW", (0, 0), (-1, -2), 0.25, LINE),
+                ("LEFTPADDING", (0, 0), (-1, -1), 9),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 9),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+            ]
+        )
+    )
+    return result
 
 
 def formula(text: str, width: float) -> Paragraph:
