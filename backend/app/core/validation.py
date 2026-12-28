@@ -7,6 +7,17 @@ from pathlib import Path
 import pandas as pd
 
 SUPPORTED_EXTENSIONS = (".csv", ".xlsx")
+
+# Saat membaca file, hanya sel yang benar-benar kosong yang dianggap kosong.
+# Bawaan pandas juga membuang teks seperti "NA" atau "None", padahal itu bisa
+# nama case (dataset Sepsis punya case "NA") atau nama aktivitas.
+READ_OPTIONS = {"dtype": str, "keep_default_na": False, "na_values": [""]}
+# Di kolom atribut, teks ini tetap berarti "tidak ada nilai", supaya kolom angka
+# seperti "N/A" untuk klaim tanpa nominal tetap dikenali sebagai angka.
+MISSING_TEXT = (
+    "#N/A", "#N/A N/A", "#NA", "-1.#IND", "-1.#QNAN", "-NaN", "-nan", "1.#IND",
+    "1.#QNAN", "<NA>", "N/A", "NA", "NULL", "NaN", "None", "n/a", "nan", "null",
+)
 CSV_DELIMITERS = (",", ";", "\t", "|")
 MAX_TIMESTAMP_FAILURE_RATIO = 0.5
 
@@ -128,7 +139,7 @@ def _read_csv(content: bytes) -> tuple[pd.DataFrame, list[str]]:
     try:
         # index_col=False: jangan jadikan kolom pertama sebagai index ketika
         # baris data punya pemisah berlebih di ujungnya.
-        df = pd.read_csv(io.StringIO(text), sep=delimiter, dtype=str, index_col=False)
+        df = pd.read_csv(io.StringIO(text), sep=delimiter, index_col=False, **READ_OPTIONS)
     except pd.errors.EmptyDataError:
         raise DatasetValidationError(["File kosong: tidak ada data di dalamnya."])
     except ValueError as exc:  # termasuk pd.errors.ParserError
@@ -140,7 +151,7 @@ def _read_excel(content: bytes) -> tuple[pd.DataFrame, list[str]]:
     try:
         with pd.ExcelFile(io.BytesIO(content), engine="openpyxl") as book:
             sheet_names = book.sheet_names
-            df = pd.read_excel(book, sheet_name=0, dtype=str)
+            df = pd.read_excel(book, sheet_name=0, **READ_OPTIONS)
     except Exception as exc:
         # openpyxl melempar banyak jenis exception untuk file rusak
         # (BadZipFile, KeyError, InvalidFileException, dan lainnya).
@@ -290,7 +301,8 @@ def clean_rows(
 
     for col in columns:
         if col not in required:
-            df[col] = _to_numeric_if_possible(df[col])
+            values = df[col].mask(df[col].isin(MISSING_TEXT))
+            df[col] = _to_numeric_if_possible(values)
 
     if df[mapping.case_col].is_unique:
         warnings.append(

@@ -226,3 +226,49 @@ def test_real_dataset(upload):
     assert body["summary"]["num_variants"] == 15
     assert len(body["summary"]["attribute_columns"]) == 11
     assert body["warnings"] == []
+
+
+# --- Teks seperti "NA" bukan sel kosong -----------------------------------------------
+
+NA_CSV = """case_id,activity,timestamp,amount,note
+NA,None,2024-01-01 08:00:00,100,NA
+NA,null,2024-01-01 09:00:00,N/A,
+B,None,2024-01-02 08:00:00,,ok
+B,null,2024-01-02 09:00:00,200,ok
+"""
+
+
+def test_na_text_in_required_columns_is_kept(client, upload):
+    """Dataset Sepsis punya case bernama "NA"; dulu event-nya ikut dibuang."""
+    body = upload(NA_CSV).json()
+    assert body["warnings"] == []
+    assert body["summary"]["num_cases"] == 2
+    assert body["summary"]["num_events"] == 4
+    alpha = client.get(f"/api/datasets/{body['dataset_id']}/mine/alpha").json()
+    assert sorted(alpha["aliases"].values()) == ["None", "null"]
+
+
+def test_na_text_in_attributes_still_means_missing():
+    from app.core.validation import load_and_validate
+
+    df = load_and_validate(NA_CSV.encode(), "log.csv").df
+    # "N/A" dan sel kosong tidak menghalangi kolom angka.
+    assert pd.api.types.is_numeric_dtype(df["amount"])
+    assert df["amount"].isna().sum() == 2
+    assert df["note"].isna().sum() == 2
+
+
+def test_na_text_in_excel_is_kept(upload):
+    df = pd.read_csv(io.StringIO(NA_CSV), dtype=str, keep_default_na=False)
+    buffer = io.BytesIO()
+    df.to_excel(buffer, index=False, engine="openpyxl")
+    body = upload(buffer.getvalue(), "log.xlsx").json()
+    assert body["warnings"] == []
+    assert body["summary"]["num_cases"] == 2
+
+
+def test_empty_required_cells_are_still_dropped(upload):
+    csv = VALID_CSV + ",Daftar,2024-01-03 08:00:00,300\n3,,2024-01-03 09:00:00,300\n"
+    body = upload(csv).json()
+    assert body["summary"]["num_events"] == 6
+    assert "2 baris dibuang karena ada nilai kosong" in body["warnings"][0]
