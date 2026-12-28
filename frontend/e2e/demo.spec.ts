@@ -115,6 +115,12 @@ test('backend mati lalu restart: dataset dan filter dimuat ulang', async ({ page
   await page.getByRole('button', { name: 'Terapkan filter' }).click()
   await expect(page.getByRole('banner')).toContainText('Filter aktif:')
   const filtered = await summary(page).textContent()
+  // Tunggu semua permintaan halaman ini selesai (termasuk simulasi token), supaya
+  // dialog server mati muncul karena klik berikutnya, bukan karena permintaan lama.
+  await expect(
+    page.getByRole('region', { name: 'Simulasi token' }).getByRole('combobox', { name: 'Varian' }),
+  ).toBeEnabled()
+  await page.waitForLoadState('networkidle')
 
   await backend.stop()
   await page.getByRole('button', { name: 'Heuristic Miner' }).click()

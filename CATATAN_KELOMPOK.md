@@ -25,6 +25,43 @@ dataset** di aplikasi. Jangan refresh halamannya bila datasetnya hasil upload se
 Kalau ditanya kenapa backend tidak memakai `--reload`: dataset hanya disimpan di memori,
 dan restart otomatis akan menghapusnya.
 
+**Kalau versi baru bermasalah**, kembali ke versi sebelum desain ulang. Tutup jendela
+Backend dan Frontend, lalu:
+
+```powershell
+git checkout v1.0-demo
+powershell -ExecutionPolicy Bypass -File setup.ps1
+powershell -ExecutionPolicy Bypass -File start-demo.ps1
+```
+
+Kembali ke versi terbaru dengan `git checkout main` lalu `setup.ps1` lagi. Versi lama tidak
+punya mode presentasi, simulasi token, dan model tumbuh.
+
+### Mode presentasi (pintasan keyboard)
+
+Masuk dengan **P** atau ikon layar di kanan atas, lalu tekan **F11** untuk layar penuh.
+
+| Tombol | Fungsi |
+|---|---|
+| ← → | Langkah perhitungan sebelumnya / berikutnya |
+| M | Ganti metode (Alpha ↔ Heuristic) |
+| Spasi | Putar atau jeda animasi token |
+| F | Pas layar |
+| 1 2 3 4 | Penemuan proses, Perbandingan model, Analisis bisnis, Ekspor |
+| ? | Daftar pintasan |
+| Esc | Keluar |
+
+Pintasan mati saat mengetik di kolom isian (misalnya "Cari" di Analisis bisnis). Klik di
+luar kolom itu dulu.
+
+### Cara memutar animasi token
+
+Panel **Simulasi token** ada di samping petri net (Penemuan proses). Pilih varian, tekan
+**Putar** (atau Spasi di mode presentasi). **Langkah maju** berhenti di setiap kejadian,
+cocok untuk menjelaskan pelan-pelan; 2× untuk mempercepat. Tombol putar balik mengulang
+dari awal dan menyalakan lagi sorotan langkah. Di **Perbandingan model** tombol yang sama
+memutar token di kedua model sekaligus.
+
 ### Urutan demo utama
 
 1. **Tanpa kolom timestamp**: ditolak dengan peringatan (spesifikasi no. 1).

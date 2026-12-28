@@ -180,6 +180,11 @@ jalankan `.venv\Scripts\python ..\frontend\src\test\fixtures\generate.py`.
   ada permintaan ke luar.
 - `POST /api/warmup` memuat pm4py dan menghitung semua hasil dataset asuransi.
   Dipanggil `start-demo.ps1` sebelum browser dibuka.
+- `npm run test:demo` (`playwright.demo.config.ts`, folder `e2e-demo/`) menjalankan
+  `start-demo.ps1` dari nol, lalu seluruh alur demo berurutan. Waktu dan ukuran teks
+  PDF ditulis ke `test-results/desain/10-alur-demo/waktu.json`. Port 8000 dan 5173
+  harus kosong; jendela server yang dibuka skrip ditutup lagi di akhir.
+- Versi rilis ditandai tag: `v1.0-demo` (sebelum desain ulang), `v1.1-desain`.
 - Server mati (status 0) atau dataset hilang (404 di `/datasets/...`) dikenali
   di `ApiError.connection` dan ditangani satu tempat: `App.tsx`. Komponen lain
   cukup menampilkan error biasa.
