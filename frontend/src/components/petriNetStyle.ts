@@ -165,6 +165,46 @@ export function graphStyle(p: GraphPalette) {
       selector: 'edge.highlighted',
       style: { 'line-color': p.accent, 'target-arrow-color': p.accent },
     },
+    // Model tumbuh: elemen yang baru muncul pada langkah ini berpendar warna aksen
+    // sebentar. Pendaran, bukan garis tepi, supaya tidak tertukar dengan sorotan.
+    {
+      selector: '.reveal-new',
+      style: { 'underlay-color': p.accent, 'underlay-opacity': 0.28, 'underlay-padding': 12 },
+    },
+    {
+      selector: 'node.reveal-new',
+      style: { 'underlay-shape': 'round-rectangle', 'underlay-corner-radius': 22 },
+    },
+    { selector: '.place.reveal-new', style: { 'underlay-shape': 'ellipse' } },
+    { selector: 'edge.reveal-new', style: { 'underlay-padding': 5 } },
+    // Arc dependency graph (Heuristic, sebelum konversi): langsung antar aktivitas.
+    {
+      selector: 'edge.dependency',
+      style: { 'curve-style': 'bezier', 'control-point-step-size': 60, 'loop-direction': '0deg' },
+    },
+    // τ yang dihapus saat penyederhanaan, memudar di place hasil gabungannya.
+    {
+      selector: '.ghost',
+      style: {
+        shape: 'round-rectangle',
+        'corner-radius': 3,
+        width: 12,
+        height: 56,
+        'background-color': p.accentSoft,
+        'border-color': p.accent,
+        'border-width': 2,
+        'border-style': 'dashed',
+        label: 'data(label)',
+        color: p.muted,
+        'font-family': FONT,
+        'font-size': 16,
+        'text-valign': 'top',
+        'text-margin-y': -6,
+        'text-outline-color': p.surface,
+        'text-outline-width': 3,
+        events: 'no',
+      },
+    },
     {
       selector: 'node.problem',
       style: {
@@ -192,6 +232,8 @@ export function graphStyle(p: GraphPalette) {
     },
     { selector: '.silent.replay-ready', style: { 'background-color': p.ready } },
     { selector: '.source.replay-active', style: { 'background-image-opacity': 0 } },
+    // Belum terbentuk pada langkah ini. Posisinya tetap dihitung dari model lengkap.
+    { selector: '.reveal-hidden', style: { visibility: 'hidden', events: 'no' } },
   ] as unknown as Extract<StylesheetJson, unknown[]>
 }
 

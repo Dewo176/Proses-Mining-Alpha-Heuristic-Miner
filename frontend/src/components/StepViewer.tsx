@@ -11,6 +11,9 @@ interface Props {
   onActiveIndexChange: (index: number) => void
   showAll: boolean
   onShowAllChange: (showAll: boolean) => void
+  /** Matikan efek petri net yang tumbuh mengikuti langkah. */
+  fullModel: boolean
+  onFullModelChange: (fullModel: boolean) => void
 }
 
 export function StepViewer({
@@ -19,6 +22,8 @@ export function StepViewer({
   onActiveIndexChange,
   showAll,
   onShowAllChange,
+  fullModel,
+  onFullModelChange,
 }: Props) {
   const sectionRef = useRef<HTMLElement>(null)
 
@@ -39,6 +44,15 @@ export function StepViewer({
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {!showAll && (
             <>
+              <label className="mr-2 flex cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-accent"
+                  checked={fullModel}
+                  onChange={(event) => onFullModelChange(event.target.checked)}
+                />
+                Tampilkan model lengkap
+              </label>
               <span aria-live="polite" className="mr-2 text-sm text-muted tabular-nums">
                 Langkah {activeIndex + 1} dari {steps.length}
               </span>

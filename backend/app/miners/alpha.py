@@ -15,8 +15,11 @@ from app.core.eventlog import Trace
 from app.core.log_facts import LogFacts, encode_log
 from app.core.petri_net import PetriNet, Place, Transition, make_arc, transition_id
 from app.core.steps import (
+    NOT_FORMED,
     Highlight,
     MAX_DISPLAY_ITEMS,
+    Reveal,
+    full_reveal,
     MinerResult,
     MinerWarning,
     Step,
@@ -251,6 +254,7 @@ def mine_alpha(variants: list[tuple[Trace, int]]) -> MinerResult:
             diagnostics,
         ]
 
+    _set_reveal(steps, petri_net)
     return MinerResult(
         algorithm="alpha",
         aliases=names,
@@ -267,6 +271,22 @@ def mine_alpha(variants: list[tuple[Trace, int]]) -> MinerResult:
             "execution_time_ms": round((perf_counter() - started) * 1000, 2),
         },
     )
+
+
+def _set_reveal(steps: list[Step], net: PetriNet) -> None:
+    """Petri net tumbuh mengikuti langkah: T_L, lalu P_L, lalu F_L."""
+    transitions = [t.id for t in net.transitions]
+    stages = {
+        "empty": Reveal(message=NOT_FORMED),
+        "activity_sets": Reveal(transitions=transitions),
+        "places": Reveal(transitions=transitions, places=[p.id for p in net.places]),
+        "arcs": full_reveal(net),
+    }
+    stage = "empty"
+    for step in steps:
+        if step.id in stages:
+            stage = step.id
+        step.reveal = stages[stage].model_copy(deep=True)
 
 
 # --------------------------------------------------------------------------

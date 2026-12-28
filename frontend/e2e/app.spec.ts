@@ -67,6 +67,8 @@ test('alur demo: upload, Alpha Miner, lalu Heuristic Miner', async ({ page }) =>
   await expect(page.getByLabel('Ringkasan dataset')).toContainText('30.000 case')
   await screenshot(page, '03-ringkasan-dataset')
   await page.getByRole('button', { name: 'Lanjut ke analisis' }).click()
+  // Model tumbuh diuji di reveal.spec.ts; di sini selalu model lengkap.
+  await page.getByLabel('Tampilkan model lengkap').check()
 
   // Alpha Miner
   await expect(petriNet(page)).toHaveAccessibleName('Petri net: 6 place, 6 transition, 12 arc')
@@ -235,6 +237,7 @@ async function exportPdf(page: Page, name: string, ...pages: string[]) {
 test('ekspor PDF untuk kedua metode', async ({ page }) => {
   await uploadInsurance(page)
   await page.getByRole('button', { name: 'Lanjut ke analisis' }).click({ timeout: 60_000 })
+  await page.getByLabel('Tampilkan model lengkap').check()
   const visualState = () =>
     onGraph(page, (cy) => [
       cy.elements().map((e) => `${e.id()} ${[...e.classes()].sort()} ${e.selected()}`),

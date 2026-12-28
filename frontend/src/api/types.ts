@@ -112,6 +112,30 @@ export interface Step {
   formula: string | null
   blocks: Block[]
   highlight: Highlight
+  /** Bagian petri net yang sudah terlihat pada langkah ini (mode wizard). */
+  reveal: Reveal
+}
+
+/** Arc dependency graph a → b antar transition; tidak ada di `petri_net`. */
+export interface DependencyArc {
+  id: string
+  source: string
+  target: string
+  dependency: number
+}
+
+/** τ yang dihapus saat penyederhanaan, digambar memudar di place hasil gabungan. */
+export interface RemovedSilent {
+  id: string
+  label: string
+  place: string
+}
+
+export interface Reveal extends Highlight {
+  dependency_arcs: DependencyArc[]
+  removed_silents: RemovedSilent[]
+  /** Ditulis di kanvas bila belum ada yang terlihat. */
+  message: string | null
 }
 
 export interface Place {

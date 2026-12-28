@@ -25,10 +25,14 @@ from app.core.petri_net import (
     transition_id,
 )
 from app.core.steps import (
+    DependencyArc,
     Highlight,
     MinerResult,
     MinerWarning,
+    RemovedSilent,
+    Reveal,
     Step,
+    full_reveal,
     TextBlock,
     WarningKind,
     decimal,
@@ -757,6 +761,7 @@ def mine_heuristic(
         _conversion_step(draft, simplified, net),
         _petri_net_step(net),
     ]
+    _set_reveal(steps, net, graph, facts, draft, simplified, replaced, final_id)
     return result(
         steps,
         net,
@@ -767,6 +772,60 @@ def mine_heuristic(
         ],
         **Counter(d.status for d in graph.decisions),
     )
+
+
+def _set_reveal(
+    steps: list[Step],
+    net: PetriNet,
+    graph: DependencyGraph,
+    facts: LogFacts,
+    draft: DraftNet,
+    simplified: DraftNet,
+    replaced: dict[str, str],
+    final_id: dict[str, str],
+) -> None:
+    """Gambar tumbuh mengikuti langkah: aktivitas, lalu dependency graph sebagai
+    graf biasa, lalu petri net lengkap beserta τ yang dihapus saat penyederhanaan."""
+    activities = Reveal(transitions=[transition_id(a) for a in facts.activities])
+    strength = {d.link: d.dependency for d in graph.decisions}
+    dependency_graph = activities.model_copy(
+        update={
+            "dependency_arcs": [
+                DependencyArc(
+                    id=f"dep_{a}_{b}",
+                    source=transition_id(a),
+                    target=transition_id(b),
+                    dependency=strength.get((a, b), dependency(facts.follows, a, b)),
+                )
+                for a, b in sorted(graph.links, key=_link_key)
+            ]
+        }
+    )
+    kept = {silent.id for silent in simplified.silents}
+    conversion = full_reveal(net).model_copy(
+        update={
+            "removed_silents": [
+                RemovedSilent(
+                    id=f"removed_{s.id}",
+                    label=s.label,
+                    place=final_id[replaced.get(s.inputs[0], s.inputs[0])],
+                )
+                for s in draft.silents
+                if s.id not in kept
+            ]
+        }
+    )
+    stages = {
+        "frequency": activities,
+        "arc_selection": dependency_graph,
+        "conversion": conversion,
+        "petri_net": full_reveal(net),
+    }
+    stage = "frequency"
+    for step in steps:
+        if step.id in stages:
+            stage = step.id
+        step.reveal = stages[stage].model_copy(deep=True)
 
 
 # --------------------------------------------------------------------------

@@ -39,6 +39,12 @@ dan restart otomatis akan menghapusnya.
    token merah "dipaksa". Fitness Alpha 0,875 sama dengan kolom fitness di Perbandingan
    model, karena di setiap varian Alpha menyisakan dua token yang sama.
 
+7. **Model tumbuh**: di Penemuan proses, petri net digambar sedikit demi sedikit
+   mengikuti langkah. Alpha: kanvas kosong di langkah 1, kotak aktivitas di T_L,
+   place di P_L, arc di F_L. Heuristic: dependency graph (aktivitas + arc dengan nilai
+   dependency) di Seleksi arc, lalu di Konversi petri net lengkap muncul dan τ yang
+   dihapus memudar. Centang **Tampilkan model lengkap** untuk mematikannya.
+
 Isi setiap file dijelaskan di [demo_data/README.md](demo_data/README.md).
 
 Navigasi ada di sidebar kiri: Dataset, Penemuan proses (petri net dan langkah),

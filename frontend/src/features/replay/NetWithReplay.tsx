@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useReducedMotion } from 'framer-motion'
 import { useMemo, useState } from 'react'
 import { getReplay } from '../../api/client'
-import type { Highlight, HeuristicSettings, MinerResult } from '../../api/types'
+import type { Highlight, HeuristicSettings, MinerResult, Reveal } from '../../api/types'
 import { PetriNetView } from '../../components/PetriNetView'
 import { ReplayPanel } from './ReplayPanel'
 import { buildTimeline } from './timeline'
@@ -17,10 +17,14 @@ interface Props {
   /** `result` masih hasil parameter lama, sementara yang baru dihitung. */
   stale: boolean
   highlight?: Highlight
+  /** Model tumbuh mengikuti langkah; null berarti model lengkap. */
+  reveal: Reveal | null
+  onShowFull: () => void
 }
 
 /** Petri net dengan panel "Simulasi token" di sampingnya. */
-export function NetWithReplay({ datasetId, method, settings, result, stale, highlight }: Props) {
+export function NetWithReplay(props: Props) {
+  const { datasetId, method, settings, result, stale, highlight, reveal, onShowFull } = props
   const [variantIndex, setVariantIndex] = useState(0)
   const hasNet = result.petri_net.places.length > 0
   const replay = useQuery({
@@ -49,6 +53,9 @@ export function NetWithReplay({ datasetId, method, settings, result, stale, high
           method={method}
           // Sorotan langkah dimatikan selama simulasi supaya tidak bertabrakan.
           highlight={active ? undefined : highlight}
+          // Token butuh semua place dan arc, jadi model selalu lengkap selama simulasi.
+          reveal={active ? null : reveal}
+          onShowFull={onShowFull}
           warnings={result.warnings}
           exportName={`petri-net-${method}`}
           replay={
@@ -73,8 +80,9 @@ export function NetWithReplay({ datasetId, method, settings, result, stale, high
         error={error}
         loading={replay.isFetching || stale}
         note={
-          active && highlight
-            ? 'Sorotan langkah perhitungan dimatikan selama simulasi. Tekan Ulang untuk menyalakannya lagi.'
+          active && (highlight || reveal)
+            ? 'Sorotan langkah perhitungan dimatikan selama simulasi, dan model tampil lengkap. ' +
+              'Tekan Ulang untuk menyalakannya lagi.'
             : null
         }
       />

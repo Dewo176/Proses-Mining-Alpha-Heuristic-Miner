@@ -66,6 +66,7 @@ test('penjaga jaringan: permintaan ke luar menggagalkan test', async ({ page }) 
 })
 
 test('dataset contoh: alpha_bersih dan heuristic_cabang', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('model-lengkap', '1'))
   await page.goto('/')
   const menu = page.getByRole('region', { name: 'Dataset contoh' })
   await expect(menu.getByRole('listitem')).toHaveCount(5)

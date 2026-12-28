@@ -46,6 +46,14 @@
         "places": [],
         "transitions": [],
         "arcs": []
+      },
+      "reveal": {
+        "places": [],
+        "transitions": [],
+        "arcs": [],
+        "dependency_arcs": [],
+        "removed_silents": [],
+        "message": "Model belum terbentuk"
       }
     },
     {
@@ -138,6 +146,20 @@
           "t_d"
         ],
         "arcs": []
+      },
+      "reveal": {
+        "places": [],
+        "transitions": [
+          "t_a",
+          "t_b",
+          "t_c",
+          "t_d",
+          "t_e"
+        ],
+        "arcs": [],
+        "dependency_arcs": [],
+        "removed_silents": [],
+        "message": null
       }
     },
     {
@@ -194,6 +216,20 @@
         "places": [],
         "transitions": [],
         "arcs": []
+      },
+      "reveal": {
+        "places": [],
+        "transitions": [
+          "t_a",
+          "t_b",
+          "t_c",
+          "t_d",
+          "t_e"
+        ],
+        "arcs": [],
+        "dependency_arcs": [],
+        "removed_silents": [],
+        "message": null
       }
     },
     {
@@ -365,6 +401,20 @@
         "places": [],
         "transitions": [],
         "arcs": []
+      },
+      "reveal": {
+        "places": [],
+        "transitions": [
+          "t_a",
+          "t_b",
+          "t_c",
+          "t_d",
+          "t_e"
+        ],
+        "arcs": [],
+        "dependency_arcs": [],
+        "removed_silents": [],
+        "message": null
       }
     },
     {
@@ -433,6 +483,20 @@
         "places": [],
         "transitions": [],
         "arcs": []
+      },
+      "reveal": {
+        "places": [],
+        "transitions": [
+          "t_a",
+          "t_b",
+          "t_c",
+          "t_d",
+          "t_e"
+        ],
+        "arcs": [],
+        "dependency_arcs": [],
+        "removed_silents": [],
+        "message": null
       }
     },
     {
@@ -500,6 +564,20 @@
         ],
         "transitions": [],
         "arcs": []
+      },
+      "reveal": {
+        "places": [],
+        "transitions": [
+          "t_a",
+          "t_b",
+          "t_c",
+          "t_d",
+          "t_e"
+        ],
+        "arcs": [],
+        "dependency_arcs": [],
+        "removed_silents": [],
+        "message": null
       }
     },
     {
@@ -569,6 +647,27 @@
         ],
         "transitions": [],
         "arcs": []
+      },
+      "reveal": {
+        "places": [
+          "i_L",
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "o_L"
+        ],
+        "transitions": [
+          "t_a",
+          "t_b",
+          "t_c",
+          "t_d",
+          "t_e"
+        ],
+        "arcs": [],
+        "dependency_arcs": [],
+        "removed_silents": [],
+        "message": null
       }
     },
     {
@@ -621,6 +720,42 @@
           "p4->t_d",
           "t_d->o_L"
         ]
+      },
+      "reveal": {
+        "places": [
+          "i_L",
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "o_L"
+        ],
+        "transitions": [
+          "t_a",
+          "t_b",
+          "t_c",
+          "t_d",
+          "t_e"
+        ],
+        "arcs": [
+          "i_L->t_a",
+          "t_a->p1",
+          "p1->t_b",
+          "p1->t_e",
+          "t_a->p2",
+          "p2->t_c",
+          "p2->t_e",
+          "t_b->p3",
+          "t_e->p3",
+          "p3->t_d",
+          "t_c->p4",
+          "t_e->p4",
+          "p4->t_d",
+          "t_d->o_L"
+        ],
+        "dependency_arcs": [],
+        "removed_silents": [],
+        "message": null
       }
     },
     {
@@ -675,6 +810,42 @@
         "places": [],
         "transitions": [],
         "arcs": []
+      },
+      "reveal": {
+        "places": [
+          "i_L",
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "o_L"
+        ],
+        "transitions": [
+          "t_a",
+          "t_b",
+          "t_c",
+          "t_d",
+          "t_e"
+        ],
+        "arcs": [
+          "i_L->t_a",
+          "t_a->p1",
+          "p1->t_b",
+          "p1->t_e",
+          "t_a->p2",
+          "p2->t_c",
+          "p2->t_e",
+          "t_b->p3",
+          "t_e->p3",
+          "p3->t_d",
+          "t_c->p4",
+          "t_e->p4",
+          "p4->t_d",
+          "t_d->o_L"
+        ],
+        "dependency_arcs": [],
+        "removed_silents": [],
+        "message": null
       }
     },
     {
@@ -692,6 +863,42 @@
         "places": [],
         "transitions": [],
         "arcs": []
+      },
+      "reveal": {
+        "places": [
+          "i_L",
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "o_L"
+        ],
+        "transitions": [
+          "t_a",
+          "t_b",
+          "t_c",
+          "t_d",
+          "t_e"
+        ],
+        "arcs": [
+          "i_L->t_a",
+          "t_a->p1",
+          "p1->t_b",
+          "p1->t_e",
+          "t_a->p2",
+          "p2->t_c",
+          "p2->t_e",
+          "t_b->p3",
+          "t_e->p3",
+          "p3->t_d",
+          "t_c->p4",
+          "t_e->p4",
+          "p4->t_d",
+          "t_d->o_L"
+        ],
+        "dependency_arcs": [],
+        "removed_silents": [],
+        "message": null
       }
     }
   ],

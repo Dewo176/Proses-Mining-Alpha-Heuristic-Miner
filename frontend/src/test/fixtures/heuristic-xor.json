@@ -106,6 +106,19 @@
         "places": [],
         "transitions": [],
         "arcs": []
+      },
+      "reveal": {
+        "places": [],
+        "transitions": [
+          "t_a",
+          "t_b",
+          "t_c",
+          "t_d"
+        ],
+        "arcs": [],
+        "dependency_arcs": [],
+        "removed_silents": [],
+        "message": null
       }
     },
     {
@@ -202,6 +215,19 @@
         "places": [],
         "transitions": [],
         "arcs": []
+      },
+      "reveal": {
+        "places": [],
+        "transitions": [
+          "t_a",
+          "t_b",
+          "t_c",
+          "t_d"
+        ],
+        "arcs": [],
+        "dependency_arcs": [],
+        "removed_silents": [],
+        "message": null
       }
     },
     {
@@ -219,6 +245,19 @@
         "places": [],
         "transitions": [],
         "arcs": []
+      },
+      "reveal": {
+        "places": [],
+        "transitions": [
+          "t_a",
+          "t_b",
+          "t_c",
+          "t_d"
+        ],
+        "arcs": [],
+        "dependency_arcs": [],
+        "removed_silents": [],
+        "message": null
       }
     },
     {
@@ -236,6 +275,19 @@
         "places": [],
         "transitions": [],
         "arcs": []
+      },
+      "reveal": {
+        "places": [],
+        "transitions": [
+          "t_a",
+          "t_b",
+          "t_c",
+          "t_d"
+        ],
+        "arcs": [],
+        "dependency_arcs": [],
+        "removed_silents": [],
+        "message": null
       }
     },
     {
@@ -335,6 +387,44 @@
           "p6->tau_d_c",
           "tau_d_c->p4"
         ]
+      },
+      "reveal": {
+        "places": [],
+        "transitions": [
+          "t_a",
+          "t_b",
+          "t_c",
+          "t_d"
+        ],
+        "arcs": [],
+        "dependency_arcs": [
+          {
+            "id": "dep_a_b",
+            "source": "t_a",
+            "target": "t_b",
+            "dependency": 0.9090909090909091
+          },
+          {
+            "id": "dep_a_d",
+            "source": "t_a",
+            "target": "t_d",
+            "dependency": 0.967741935483871
+          },
+          {
+            "id": "dep_b_c",
+            "source": "t_b",
+            "target": "t_c",
+            "dependency": 0.9090909090909091
+          },
+          {
+            "id": "dep_d_c",
+            "source": "t_d",
+            "target": "t_c",
+            "dependency": 0.967741935483871
+          }
+        ],
+        "removed_silents": [],
+        "message": null
       }
     },
     {
@@ -442,6 +532,44 @@
           "p6->tau_d_c",
           "tau_d_c->p4"
         ]
+      },
+      "reveal": {
+        "places": [],
+        "transitions": [
+          "t_a",
+          "t_b",
+          "t_c",
+          "t_d"
+        ],
+        "arcs": [],
+        "dependency_arcs": [
+          {
+            "id": "dep_a_b",
+            "source": "t_a",
+            "target": "t_b",
+            "dependency": 0.9090909090909091
+          },
+          {
+            "id": "dep_a_d",
+            "source": "t_a",
+            "target": "t_d",
+            "dependency": 0.967741935483871
+          },
+          {
+            "id": "dep_b_c",
+            "source": "t_b",
+            "target": "t_c",
+            "dependency": 0.9090909090909091
+          },
+          {
+            "id": "dep_d_c",
+            "source": "t_d",
+            "target": "t_c",
+            "dependency": 0.967741935483871
+          }
+        ],
+        "removed_silents": [],
+        "message": null
       }
     },
     {
@@ -520,6 +648,44 @@
           "t_c"
         ],
         "arcs": []
+      },
+      "reveal": {
+        "places": [],
+        "transitions": [
+          "t_a",
+          "t_b",
+          "t_c",
+          "t_d"
+        ],
+        "arcs": [],
+        "dependency_arcs": [
+          {
+            "id": "dep_a_b",
+            "source": "t_a",
+            "target": "t_b",
+            "dependency": 0.9090909090909091
+          },
+          {
+            "id": "dep_a_d",
+            "source": "t_a",
+            "target": "t_d",
+            "dependency": 0.967741935483871
+          },
+          {
+            "id": "dep_b_c",
+            "source": "t_b",
+            "target": "t_c",
+            "dependency": 0.9090909090909091
+          },
+          {
+            "id": "dep_d_c",
+            "source": "t_d",
+            "target": "t_c",
+            "dependency": 0.967741935483871
+          }
+        ],
+        "removed_silents": [],
+        "message": null
       }
     },
     {
@@ -628,6 +794,60 @@
           "tau_d_c"
         ],
         "arcs": []
+      },
+      "reveal": {
+        "places": [
+          "source",
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p5",
+          "p6",
+          "sink"
+        ],
+        "transitions": [
+          "t_a",
+          "t_b",
+          "t_c",
+          "t_d",
+          "tau_a_b",
+          "tau_a_d",
+          "tau_b_c",
+          "tau_d_c"
+        ],
+        "arcs": [
+          "source->t_a",
+          "t_a->p1",
+          "p2->t_b",
+          "t_b->p3",
+          "p4->t_c",
+          "t_c->sink",
+          "p5->t_d",
+          "t_d->p6",
+          "p1->tau_a_b",
+          "tau_a_b->p2",
+          "p1->tau_a_d",
+          "tau_a_d->p5",
+          "p3->tau_b_c",
+          "tau_b_c->p4",
+          "p6->tau_d_c",
+          "tau_d_c->p4"
+        ],
+        "dependency_arcs": [],
+        "removed_silents": [
+          {
+            "id": "removed_tau_start_a",
+            "label": "τ(source,a)",
+            "place": "source"
+          },
+          {
+            "id": "removed_tau_c_end",
+            "label": "τ(c,sink)",
+            "place": "sink"
+          }
+        ],
+        "message": null
       }
     },
     {
@@ -677,6 +897,49 @@
         "places": [],
         "transitions": [],
         "arcs": []
+      },
+      "reveal": {
+        "places": [
+          "source",
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p5",
+          "p6",
+          "sink"
+        ],
+        "transitions": [
+          "t_a",
+          "t_b",
+          "t_c",
+          "t_d",
+          "tau_a_b",
+          "tau_a_d",
+          "tau_b_c",
+          "tau_d_c"
+        ],
+        "arcs": [
+          "source->t_a",
+          "t_a->p1",
+          "p2->t_b",
+          "t_b->p3",
+          "p4->t_c",
+          "t_c->sink",
+          "p5->t_d",
+          "t_d->p6",
+          "p1->tau_a_b",
+          "tau_a_b->p2",
+          "p1->tau_a_d",
+          "tau_a_d->p5",
+          "p3->tau_b_c",
+          "tau_b_c->p4",
+          "p6->tau_d_c",
+          "tau_d_c->p4"
+        ],
+        "dependency_arcs": [],
+        "removed_silents": [],
+        "message": null
       }
     }
   ],

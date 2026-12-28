@@ -72,6 +72,51 @@ class Highlight(_Strict):
     arcs: list[str] = []
 
 
+class DependencyArc(_Strict):
+    """Arc dependency graph a → b, digambar langsung antar transition aktivitas.
+
+    Tidak ada di `petri_net`; hanya tampil pada langkah dependency graph.
+    """
+
+    id: str
+    source: str  # id transition
+    target: str
+    dependency: float
+
+
+class RemovedSilent(_Strict):
+    """τ yang dihapus saat penyederhanaan. `place` adalah place hasil
+    penggabungan di `petri_net`, tempat τ itu digambar memudar."""
+
+    id: str
+    label: str
+    place: str
+
+
+class Reveal(_Strict):
+    """Bagian petri net yang sudah terlihat pada suatu langkah (mode wizard),
+    supaya gambar tumbuh mengikuti perhitungan. Id harus ada di `petri_net`."""
+
+    places: list[str] = []
+    transitions: list[str] = []
+    arcs: list[str] = []
+    dependency_arcs: list[DependencyArc] = []
+    removed_silents: list[RemovedSilent] = []
+    # Ditulis di kanvas bila belum ada yang terlihat.
+    message: str | None = None
+
+
+NOT_FORMED = "Model belum terbentuk"
+
+
+def full_reveal(net: PetriNet) -> Reveal:
+    return Reveal(
+        places=[p.id for p in net.places],
+        transitions=[t.id for t in net.transitions],
+        arcs=[a.id for a in net.arcs],
+    )
+
+
 class Step(_Strict):
     id: str
     title: str
@@ -79,6 +124,7 @@ class Step(_Strict):
     formula: str | None = None
     blocks: list[Block] = []
     highlight: Highlight = Field(default_factory=Highlight)
+    reveal: Reveal = Field(default_factory=Reveal)
 
 
 # structural: model rusak di bagian itu (tidak terhubung ke alur proses).

@@ -62,6 +62,14 @@ jalankan `.venv\Scripts\python ..\frontend\src\test\fixtures\generate.py`.
   - `text`: `content`.
 - `highlight`: id elemen petri net dalam `places`, `transitions`, `arcs`. Id
   harus ada di `petri_net`.
+- `reveal`: bagian petri net yang sudah terbentuk pada langkah itu (selalu
+  diisi; langkah yang lengkap berisi semua id). Bentuknya seperti `highlight`,
+  ditambah `dependency_arcs` (Heuristic: arc a → b antar transition, id
+  `dep_a_b`, tidak ada di `petri_net`), `removed_silents` (τ yang dihapus saat
+  penyederhanaan, dengan id place hasil gabungannya), dan `message` ("Model
+  belum terbentuk" bila kosong). Alpha: kosong sebelum T_L, lalu transition,
+  place (P_L), arc (F_L). Heuristic: aktivitas, dependency graph mulai Seleksi
+  arc, petri net lengkap mulai Konversi.
 - `warning`: `message`, `kind`, `related` (bentuknya sama dengan `highlight`).
   Peringatan data dari upload berbeda: hanya daftar string.
   - `structural`: bagian model yang tidak terhubung. HANYA jenis ini yang
@@ -100,7 +108,23 @@ jalankan `.venv\Scripts\python ..\frontend\src\test\fixtures\generate.py`.
   diambil, ditaruh, dipaksa, dan tertinggal. Frontend (`src/features/replay/`)
   memecahnya menjadi fase animasi di `timeline.ts` (fungsi murni, diuji Vitest)
   dan menggambar token di kanvas di atas Cytoscape (`TokenOverlay.tsx`).
-- Selama simulasi berjalan, sorotan langkah perhitungan dimatikan.
+- Selama simulasi berjalan, sorotan langkah perhitungan dimatikan dan model
+  selalu tampil lengkap.
+
+## Model tumbuh (mode wizard)
+- Petri net di layar mengikuti `reveal` langkah aktif. Layout dihitung sekali
+  dari model lengkap; elemen yang belum terbentuk hanya disembunyikan
+  (`reveal-hidden`), jadi posisinya tidak berubah. Logika murninya di
+  `petriNetReveal.ts` (diuji Vitest), Cytoscape-nya di `PetriNetView.tsx`.
+- Elemen baru muncul dengan fade + scale singkat lalu berpendar warna aksen
+  (`reveal-new`, underlay, supaya tidak tertukar dengan sorotan). τ yang dihapus
+  digambar sementara (`ghost`) lalu memudar. Tanpa animasi bila
+  `prefers-reduced-motion`.
+- Model lengkap dipakai bila toggle "Tampilkan model lengkap" aktif (disimpan di
+  localStorage `model-lengkap`), di mode "Tampilkan semua langkah", saat
+  peringatan diklik, dan selama simulasi token. Ekspor PDF selalu model lengkap.
+- Test Playwright lain menyalakan toggle itu; model tumbuh diuji di
+  `e2e/reveal.spec.ts`.
 
 ## Analisis bisnis
 - Semua dihitung di `app/analysis/` (pandas), sekali per dataset

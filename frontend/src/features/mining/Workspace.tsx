@@ -23,6 +23,7 @@ import { ExportDialog, ExportForm } from './ExportDialog'
 import { METHODS, MethodSwitch, type Method } from './MethodSwitch'
 import { ParameterPanel } from './ParameterPanel'
 import { PetriNetSkeleton } from './PetriNetSkeleton'
+import { useFullModel } from './useFullModel'
 
 // Dipisah karena pustaka grafiknya cukup besar; dimuat di belakang layar.
 const loadBusinessAnalysis = () => import('../business/BusinessAnalysis')
@@ -46,6 +47,7 @@ export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
   const [overrides, setOverrides] = useState<Partial<HeuristicSettings>>({})
   const [stepIndex, setStepIndex] = useState(0)
   const [showAll, setShowAll] = useState(false)
+  const [fullModel, setFullModel] = useFullModel()
   const [selectedWarning, setSelectedWarning] = useState<string | null>(null)
   const [dialog, setDialog] = useState<'filter' | 'export' | null>(null)
   const netRef = useRef<HTMLDivElement>(null)
@@ -94,6 +96,9 @@ export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
   // Peringatan yang diklik didahulukan dari sorotan langkah.
   const warning = result?.warnings.find(({ message }) => message === selectedWarning)
   const stepHighlight = showAll ? undefined : result?.steps[activeIndex].highlight
+  // Petri net tumbuh mengikuti langkah, kecuali bila semua langkah tampil sekaligus
+  // atau sebuah peringatan sedang disorot.
+  const reveal = fullModel || showAll || warning ? null : (result?.steps[activeIndex].reveal ?? null)
 
   function openDataset(next: Dataset) {
     setDialog(null)
@@ -183,6 +188,8 @@ export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
                 result={result}
                 stale={query.isPlaceholderData}
                 highlight={warning?.related ?? stepHighlight}
+                reveal={reveal}
+                onShowFull={() => setFullModel(true)}
               />
             </div>
             <StepViewer
@@ -191,6 +198,8 @@ export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
               onActiveIndexChange={changeStep}
               showAll={showAll}
               onShowAllChange={setShowAll}
+              fullModel={fullModel}
+              onFullModelChange={setFullModel}
             />
           </div>
         )}

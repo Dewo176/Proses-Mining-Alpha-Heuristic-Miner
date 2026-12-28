@@ -39,6 +39,8 @@ for (const theme of ['terang', 'gelap'] as const) {
   test(`screenshot desain, tema ${theme}`, async ({ page }) => {
     const prefix = theme === 'gelap' ? 'gelap-' : ''
     if (theme === 'gelap') await page.addInitScript(() => localStorage.setItem('tema', 'dark'))
+    // Petri net difoto utuh; model yang tumbuh difoto di reveal.spec.ts.
+    await page.addInitScript(() => localStorage.setItem('model-lengkap', '1'))
 
     await page.goto('/')
     await shoot(page, `${prefix}01-halaman-awal`)
