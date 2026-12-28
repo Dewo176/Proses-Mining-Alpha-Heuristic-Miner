@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { getReplay } from '../../api/client'
 import type { Highlight, HeuristicSettings, MinerResult, Reveal } from '../../api/types'
 import { PetriNetView } from '../../components/PetriNetView'
+import { useCommand } from '../presentation/commands'
 import { ReplayPanel } from './ReplayPanel'
 import { buildTimeline } from './timeline'
 import { usePlayback } from './usePlayback'
@@ -41,6 +42,12 @@ export function NetWithReplay(props: Props) {
     () => Object.fromEntries(Object.entries(result.aliases).map(([alias, name]) => [name, alias])),
     [result.aliases],
   )
+  const loading = replay.isFetching || stale
+  // Spasi di mode presentasi.
+  useCommand('play', () => {
+    if (playback.playing) playback.pause()
+    else if (timeline && !loading) playback.play()
+  })
   const error = !hasNet
     ? 'Petri net tidak dibentuk, jadi tidak ada yang bisa diputar.'
     : (replay.error?.message ?? null)
@@ -78,7 +85,7 @@ export function NetWithReplay(props: Props) {
         onVariantChange={setVariantIndex}
         aliasOf={aliasOf}
         error={error}
-        loading={replay.isFetching || stale}
+        loading={loading}
         note={
           active && (highlight || reveal)
             ? 'Sorotan langkah perhitungan dimatikan selama simulasi, dan model tampil lengkap. ' +

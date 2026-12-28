@@ -374,7 +374,10 @@ export interface ModelQuality {
 export interface Evaluation {
   /** Alpha, Heuristic default, dan Heuristic dengan parameter slider. */
   models: ModelQuality[]
+  /** Alpha dibandingkan dengan Heuristic default. */
   conclusion: string
+  /** Alpha dibandingkan dengan Heuristic berparameter slider. */
+  current_conclusion: string
 }
 
 /** Satu halaman tabel case menyimpang; isinya sudah berupa teks siap tampil. */

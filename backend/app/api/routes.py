@@ -323,14 +323,19 @@ def get_evaluation(
         dataset, "Heuristic Miner (default)", default, _mine_heuristic(dataset, default)
     )
     name = "Heuristic Miner (parameter di slider)"
+    conclusion = conclude(alpha, heuristic)
     if parameters == default:
         note = f"Slider masih di nilai default. {heuristic.note or ''}".strip()
         current = heuristic.model_copy(update={"name": name, "note": note})
+        current_conclusion = conclusion
     else:
         result = _mine_heuristic(dataset, parameters)
         current = _quality(dataset, name, parameters, result)
+        current_conclusion = conclude(alpha, current)
     return Evaluation(
-        models=[alpha, heuristic, current], conclusion=conclude(alpha, heuristic)
+        models=[alpha, heuristic, current],
+        conclusion=conclusion,
+        current_conclusion=current_conclusion,
     )
 
 

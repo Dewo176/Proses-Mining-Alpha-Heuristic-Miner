@@ -63,21 +63,29 @@ function runDagre(cy: Core, options: object, shift: number) {
 }
 
 /** Mengembalikan fungsi untuk berhenti mengikuti ukuran container. */
-export function fitOnResize(cy: Core): () => void {
+export function fitOnResize(cy: Core, refit: () => void = () => fit(cy)): () => void {
   const observer = new ResizeObserver(() => {
     cy.resize()
-    fit(cy)
+    refit()
   })
   observer.observe(cy.container()!)
   return () => observer.disconnect()
 }
 
-export function fit(cy: Core) {
+/** Zoom terbesar yang membuat seluruh graf muat di canvas. */
+export function fitZoom(cy: Core): number {
+  const box = cy.elements().boundingBox()
+  const width = cy.width() - 2 * FIT_MARGIN.x
+  const height = cy.height() - FIT_MARGIN.top - FIT_MARGIN.bottom
+  return Math.max(cy.minZoom(), Math.min(width / box.w, height / box.h, MAX_FIT_ZOOM))
+}
+
+/** Graf di tengah canvas; `zoom` diberikan bila harus sama dengan graf lain. */
+export function fit(cy: Core, zoom = fitZoom(cy)) {
   if (cy.elements().empty()) return
   const box = cy.elements().boundingBox()
   const width = cy.width() - 2 * FIT_MARGIN.x
   const height = cy.height() - FIT_MARGIN.top - FIT_MARGIN.bottom
-  const zoom = Math.max(cy.minZoom(), Math.min(width / box.w, height / box.h, MAX_FIT_ZOOM))
   cy.viewport({
     zoom,
     pan: {
@@ -92,6 +100,64 @@ function zoomBy(cy: Core | null, factor: number) {
     level: cy.zoom() * factor,
     renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 },
   })
+}
+
+/**
+ * Beberapa graf dengan skala yang sama, supaya kotak dan panahnya bisa
+ * dibandingkan langsung. Zoom hanya lewat tombol, jadi skalanya selalu sama.
+ */
+export class ZoomSync {
+  private graphs = new Set<Core>()
+
+  /** Mengembalikan fungsi untuk melepas graf. */
+  add(cy: Core): () => void {
+    this.graphs.add(cy)
+    return () => this.graphs.delete(cy)
+  }
+
+  private live(): Core[] {
+    return [...this.graphs].filter((cy) => !cy.destroyed() && cy.elements().nonempty())
+  }
+
+  /** Semua graf muat di canvas-nya masing-masing dengan zoom yang sama. */
+  fit() {
+    const graphs = this.live()
+    if (!graphs.length) return
+    const zoom = Math.min(...graphs.map(fitZoom))
+    graphs.forEach((cy) => fit(cy, zoom))
+  }
+
+  zoomBy(factor: number) {
+    const graphs = this.live()
+    if (!graphs.length) return
+    const level = graphs[0].zoom() * factor
+    graphs.forEach((cy) =>
+      cy.zoom({ level, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } }),
+    )
+  }
+
+  /** Zoom saat ini; sama untuk semua graf. */
+  zoom(): number | null {
+    return this.live()[0]?.zoom() ?? null
+  }
+}
+
+/** Tombol zoom untuk beberapa graf sekaligus. */
+export function SyncedZoomButtons({ sync }: { sync: ZoomSync }) {
+  return (
+    <>
+      <Button size="sm" className="w-8 px-0" onClick={() => sync.zoomBy(1.25)} aria-label="Perbesar">
+        <Plus aria-hidden />
+      </Button>
+      <Button size="sm" className="w-8 px-0" onClick={() => sync.zoomBy(0.8)} aria-label="Perkecil">
+        <Minus aria-hidden />
+      </Button>
+      <Button size="sm" onClick={() => sync.fit()}>
+        <Maximize aria-hidden />
+        Pas layar
+      </Button>
+    </>
+  )
 }
 
 export function ZoomButtons({ graph }: { graph: RefObject<Core | null> }) {

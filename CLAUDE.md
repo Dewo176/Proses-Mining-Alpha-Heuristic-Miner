@@ -126,6 +126,30 @@ jalankan `.venv\Scripts\python ..\frontend\src\test\fixtures\generate.py`.
 - Test Playwright lain menyalakan toggle itu; model tumbuh diuji di
   `e2e/reveal.spec.ts`.
 
+## Mode presentasi
+- Tombol P atau ikon di top bar. Sidebar dan top bar disembunyikan; kelas
+  `presentasi` di `<html>` menaikkan font dasar 16 → 20 px (semua ukuran rem ikut).
+  Di Penemuan proses petri net mendapat 2/3 tinggi layar, langkah di panel bawah,
+  dan selalu satu langkah per layar.
+- Pintasan ditentukan fungsi murni `shortcutFor()` (`src/features/presentation/
+  shortcuts.ts`, diuji Vitest). Di luar presentasi hanya P yang aktif. Mati saat
+  fokus di kolom isian (input teks, textarea), kecuali Esc; dropdown tidak
+  termasuk supaya Spasi tetap memutar token setelah memilih varian. Bila dialog
+  terbuka, dialog yang menangani tombolnya.
+- Spasi dan F dikirim sebagai perintah (`commands.ts`) ke komponen yang sedang
+  tampil (`NetWithReplay`, `PetriNetView`, halaman perbandingan).
+
+## Perbandingan model
+- `ComparisonPage.tsx`: petri net Alpha dan Heuristic (parameter slider)
+  berdampingan. Skalanya disamakan oleh `ZoomSync` (`graphView.tsx`): Pas layar
+  memakai zoom terkecil dari keduanya, tombol zoom mengubah keduanya.
+- Satu dropdown varian memutar token di kedua model sekaligus (dua `usePlayback`,
+  satu set tombol). Kunci query sama dengan halaman Penemuan proses.
+- Tabel pm4py (`EvaluationCard`): nilai terbaik per kolom (`bestScores.ts`) diberi
+  latar hijau dan ikon piala; tidak ada tanda bila semua sama, dan "tidak sound"
+  tidak pernah terbaik. Kalimat kesimpulan memakai `current_conclusion` (Alpha vs
+  Heuristic slider; sama dengan `conclusion` selama slider default).
+
 ## Analisis bisnis
 - Semua dihitung di `app/analysis/` (pandas), sekali per dataset
   (`StoredDataset.analysis`), dan dikirim sebagai JSON siap tampil. Kalimat

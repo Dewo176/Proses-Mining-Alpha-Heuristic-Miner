@@ -38,12 +38,21 @@ dan restart otomatis akan menghapusnya.
    ke Heuristic: varian yang sama cocok penuh (1,000). Pilih Varian 2 untuk melihat
    token merah "dipaksa". Fitness Alpha 0,875 sama dengan kolom fitness di Perbandingan
    model, karena di setiap varian Alpha menyisakan dua token yang sama.
-
 7. **Model tumbuh**: di Penemuan proses, petri net digambar sedikit demi sedikit
    mengikuti langkah. Alpha: kanvas kosong di langkah 1, kotak aktivitas di T_L,
    place di P_L, arc di F_L. Heuristic: dependency graph (aktivitas + arc dengan nilai
    dependency) di Seleksi arc, lalu di Konversi petri net lengkap muncul dan τ yang
    dihapus memudar. Centang **Tampilkan model lengkap** untuk mematikannya.
+
+8. **Perbandingan model**: petri net Alpha dan Heuristic berdampingan dengan skala yang
+   sama (tombol zoom dan Pas layar berlaku untuk keduanya). Pilih Varian 2 lalu Putar:
+   token berjalan di kedua model sekaligus. Alpha menyisakan token, Heuristic memaksa
+   satu token. Di bawahnya tabel pm4py dengan nilai terbaik bertanda piala.
+9. **Mode presentasi**: tekan **P** (atau ikon layar di kanan atas). Sidebar dan top
+   bar hilang, huruf lebih besar. Pintasan: ← → langkah, M ganti metode, Spasi
+   putar/jeda token, F pas layar, 1–4 pindah halaman, ? bantuan, Esc keluar. Indikator
+   di pojok kanan atas menunjukkan metode dan langkah. Tekan F11 agar browser memenuhi
+   layar.
 
 Isi setiap file dijelaskan di [demo_data/README.md](demo_data/README.md).
 

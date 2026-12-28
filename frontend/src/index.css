@@ -177,6 +177,10 @@
     font-size: 16px;
     font-feature-settings: 'cv11', 'ss01';
   }
+  /* Mode presentasi: semua ukuran berbasis rem ikut naik 25%. */
+  html.presentasi {
+    font-size: 20px;
+  }
   body {
     @apply bg-background text-ink antialiased;
   }

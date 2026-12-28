@@ -34,6 +34,7 @@ def test_perfect_models_are_a_tie(evaluate):
     assert current["note"] == "Slider masih di nilai default."
     assert default["note"] is None
     assert result["conclusion"].startswith("Keduanya sama baik")
+    assert result["current_conclusion"] == result["conclusion"]
 
 
 def test_slider_parameters_are_evaluated(evaluate):
@@ -42,6 +43,7 @@ def test_slider_parameters_are_evaluated(evaluate):
     _, default, current = result["models"]
     assert current["note"] is None
     assert default["name"] != current["name"]
+    assert "Heuristic Miner (parameter di slider)" in result["current_conclusion"]
 
 
 def test_missing_petri_net_is_explained(evaluate):
@@ -110,3 +112,7 @@ def test_real_dataset(evaluate):
     assert (default["precision"], default["sound"]) == (1, True)
     assert noisy["sound"] is False
     assert result["conclusion"].startswith("Heuristic Miner (default) lebih layak")
+    # Kesimpulan kedua membandingkan Alpha dengan model di slider.
+    assert result["current_conclusion"].startswith(
+        "Heuristic Miner (parameter di slider) lebih layak"
+    )

@@ -11,12 +11,16 @@ import { toast } from '../../components/ui/toaster'
 import { WarningPanel } from '../../components/WarningPanel'
 import { downloadBlob } from '../../lib/download'
 import { useDebouncedValue } from '../../lib/useDebouncedValue'
-import { EvaluationCard } from '../business/EvaluationCard'
+import { ComparisonPage } from '../comparison/ComparisonPage'
 import { DatasetDetails } from '../dataset/DatasetDetails'
 import { FilterDialog } from '../filter/FilterDialog'
+import { sendCommand } from '../presentation/commands'
+import { HelpOverlay } from '../presentation/HelpOverlay'
+import { PresentationBar } from '../presentation/PresentationBar'
+import { useShortcuts } from '../presentation/useShortcuts'
 import { NetWithReplay } from '../replay/NetWithReplay'
 import { Breadcrumb } from '../shell/Breadcrumb'
-import { type Section } from '../shell/sections'
+import { labelOf, type Section } from '../shell/sections'
 import { Sidebar } from '../shell/Sidebar'
 import { TopBar } from '../shell/TopBar'
 import { ExportDialog, ExportForm } from './ExportDialog'
@@ -46,11 +50,22 @@ export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
   const [method, setMethod] = useState<Method>('alpha')
   const [overrides, setOverrides] = useState<Partial<HeuristicSettings>>({})
   const [stepIndex, setStepIndex] = useState(0)
-  const [showAll, setShowAll] = useState(false)
+  const [showAllSteps, setShowAll] = useState(false)
+  const [presenting, setPresenting] = useState(false)
+  const [help, setHelp] = useState(false)
+  // Mode presentasi selalu satu langkah per layar.
+  const showAll = showAllSteps && !presenting
   const [fullModel, setFullModel] = useFullModel()
   const [selectedWarning, setSelectedWarning] = useState<string | null>(null)
   const [dialog, setDialog] = useState<'filter' | 'export' | null>(null)
   const netRef = useRef<HTMLDivElement>(null)
+  const stepsPanelRef = useRef<HTMLDivElement>(null)
+
+  // Ukuran huruf naik 25% lewat kelas di <html>, karena semua ukuran memakai rem.
+  useEffect(() => {
+    document.documentElement.classList.toggle('presentasi', presenting)
+    return () => document.documentElement.classList.remove('presentasi')
+  }, [presenting])
 
   // Tab bisnis tetap bisa dibuka walau server frontend mati setelah ini.
   useEffect(() => {
@@ -118,6 +133,50 @@ export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
     setSelectedWarning(null)
   }
 
+  // Langkah baru di panel bawah mode presentasi dibaca dari atas.
+  useEffect(() => {
+    stepsPanelRef.current?.scrollTo({ top: 0 })
+  }, [activeIndex, method])
+
+  useShortcuts(presenting, (shortcut) => {
+    // Dialog yang terbuka menangani tombolnya sendiri, termasuk Esc.
+    if (document.querySelector('[role="dialog"]')) {
+      if (help && shortcut.kind === 'help') {
+        setHelp(false)
+        return true
+      }
+      return false
+    }
+    switch (shortcut.kind) {
+      case 'toggle':
+        setPresenting(!presenting)
+        return true
+      case 'exit':
+        setPresenting(false)
+        return true
+      case 'help':
+        setHelp(true)
+        return true
+      case 'section':
+        setSection(shortcut.section)
+        return true
+      case 'method':
+        changeMethod(method === 'alpha' ? 'heuristic' : 'alpha')
+        return true
+      case 'step': {
+        if (section !== 'discovery' || !result) return false
+        const next = activeIndex + shortcut.delta
+        if (next >= 0 && next < result.steps.length) changeStep(next)
+        return true
+      }
+      case 'play':
+      case 'fit':
+        if (section !== 'discovery' && section !== 'comparison') return false
+        sendCommand(shortcut.kind)
+        return true
+    }
+  })
+
   function toggleWarning(message: string) {
     setSelectedWarning(message === selectedWarning ? null : message)
     netRef.current?.scrollIntoView({ block: 'nearest' })
@@ -130,6 +189,66 @@ export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
 
   const exportError = report.error && (
     <ErrorPanel title="Ekspor PDF gagal" errors={errorsOf(report.error)} />
+  )
+
+  const calculationError = query.error && (
+    <ErrorPanel title="Perhitungan gagal" errors={[query.error.message]}>
+      <Button className="mt-3" onClick={() => query.refetch()}>
+        Coba lagi
+      </Button>
+    </ErrorPanel>
+  )
+  const skeleton = !result && query.isFetching && (
+    <PetriNetSkeleton label={`Menghitung ${METHODS[method]}...`} />
+  )
+  const warningPanel = result && (
+    <WarningPanel
+      key={method}
+      autoCollapse
+      warnings={result.warnings}
+      selected={selectedWarning}
+      onSelect={toggleWarning}
+    />
+  )
+  const netView = result && (
+    <NetWithReplay
+      datasetId={id}
+      method={method}
+      settings={settings}
+      result={result}
+      stale={query.isPlaceholderData}
+      highlight={warning?.related ?? stepHighlight}
+      reveal={reveal}
+      onShowFull={() => setFullModel(true)}
+    />
+  )
+  const stepViewer = result && (
+    <StepViewer
+      steps={result.steps}
+      activeIndex={activeIndex}
+      onActiveIndexChange={changeStep}
+      showAll={showAll}
+      onShowAllChange={presenting ? null : setShowAll}
+      fullModel={fullModel}
+      onFullModelChange={setFullModel}
+    />
+  )
+
+  // Mode presentasi: petri net mengisi layar, langkah perhitungan di panel bawah.
+  const presentedDiscovery = (
+    <>
+      {calculationError}
+      {skeleton}
+      {result && (
+        <div aria-busy={query.isPlaceholderData} className="flex h-full min-h-0 flex-col gap-3">
+          {warningPanel}
+          <div className="min-h-0 flex-[2]">{netView}</div>
+          <div ref={stepsPanelRef} className="min-h-0 flex-1 overflow-auto rounded-xl">
+            {stepViewer}
+          </div>
+        </div>
+      )}
+    </>
   )
 
   const pages: Record<Section, ReactNode> = {
@@ -159,55 +278,26 @@ export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
             numCases={dataset.summary.num_cases}
           />
         )}
-        {query.error && (
-          <ErrorPanel title="Perhitungan gagal" errors={[query.error.message]}>
-            <Button className="mt-3" onClick={() => query.refetch()}>
-              Coba lagi
-            </Button>
-          </ErrorPanel>
-        )}
-        {!result && query.isFetching && <PetriNetSkeleton label={`Menghitung ${METHODS[method]}...`} />}
+        {calculationError}
+        {skeleton}
         {result && (
           <div aria-busy={query.isPlaceholderData} className="space-y-4">
-            <WarningPanel
-              key={method}
-              autoCollapse
-              warnings={result.warnings}
-              selected={selectedWarning}
-              onSelect={toggleWarning}
-            />
+            {warningPanel}
             {/* Menempel di atas supaya sorotan tetap terlihat saat membaca langkah. */}
             <div
               ref={netRef}
               className={`z-10 bg-background lg:h-[max(55vh,27rem)] ${showAll ? '' : 'tall:lg:sticky tall:lg:top-0'}`}
             >
-              <NetWithReplay
-                datasetId={id}
-                method={method}
-                settings={settings}
-                result={result}
-                stale={query.isPlaceholderData}
-                highlight={warning?.related ?? stepHighlight}
-                reveal={reveal}
-                onShowFull={() => setFullModel(true)}
-              />
+              {netView}
             </div>
-            <StepViewer
-              steps={result.steps}
-              activeIndex={activeIndex}
-              onActiveIndexChange={changeStep}
-              showAll={showAll}
-              onShowAllChange={setShowAll}
-              fullModel={fullModel}
-              onFullModelChange={setFullModel}
-            />
+            {stepViewer}
           </div>
         )}
       </Page>
     ),
     comparison: (
       <Page crumbs={['Perbandingan model']} title="Perbandingan model">
-        <EvaluationCard datasetId={id} settings={settings} />
+        <ComparisonPage datasetId={id} settings={settings} />
       </Page>
     ),
     business: (
@@ -250,6 +340,55 @@ export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
     ),
   }
 
+  const dialogs = (
+    <>
+      {help && <HelpOverlay onClose={() => setHelp(false)} />}
+      {dialog === 'filter' && (
+        <FilterDialog dataset={dataset} onApplied={openDataset} onClose={() => setDialog(null)} />
+      )}
+      {dialog === 'export' && result && (
+        <ExportDialog
+          methodName={METHODS[method]}
+          withBusiness={section === 'business'}
+          onExport={startExport}
+          onClose={() => setDialog(null)}
+        />
+      )}
+    </>
+  )
+
+  if (presenting) {
+    // Penonton perlu tahu sedang di mana: metode dan langkah ke berapa.
+    const location =
+      section === 'discovery'
+        ? `${METHODS[method]}` +
+          (result ? ` · Langkah ${activeIndex + 1} dari ${result.steps.length}` : '')
+        : section === 'comparison'
+          ? 'Perbandingan model · Alpha dan Heuristic'
+          : section === 'export'
+            ? `Ekspor · ${METHODS[method]}`
+            : labelOf(section)
+    return (
+      <div className="flex h-screen flex-col overflow-hidden">
+        <PresentationBar
+          filename={dataset.filename}
+          location={location}
+          method={section === 'discovery' || section === 'export' ? method : null}
+          onHelp={() => setHelp(true)}
+          onExit={() => setPresenting(false)}
+        />
+        <main
+          className={`min-h-0 w-full flex-1 px-4 py-3 ${
+            section === 'discovery' ? 'overflow-hidden' : 'overflow-auto'
+          }`}
+        >
+          {section === 'discovery' ? presentedDiscovery : pages[section]}
+        </main>
+        {dialogs}
+      </div>
+    )
+  }
+
   return (
     <div className="flex min-h-screen">
       <Sidebar section={section} onNavigate={setSection} onChangeDataset={onChangeDataset} />
@@ -260,6 +399,7 @@ export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
           exportDisabled={!canExport}
           onFilter={() => setDialog('filter')}
           onExport={() => setDialog('export')}
+          onPresent={() => setPresenting(true)}
           onFilterRemoved={openDataset}
         />
         <motion.main
@@ -272,17 +412,7 @@ export function Workspace({ dataset, onOpenDataset, onChangeDataset }: Props) {
           {pages[section]}
         </motion.main>
       </div>
-      {dialog === 'filter' && (
-        <FilterDialog dataset={dataset} onApplied={openDataset} onClose={() => setDialog(null)} />
-      )}
-      {dialog === 'export' && result && (
-        <ExportDialog
-          methodName={METHODS[method]}
-          withBusiness={section === 'business'}
-          onExport={startExport}
-          onClose={() => setDialog(null)}
-        />
-      )}
+      {dialogs}
     </div>
   )
 }

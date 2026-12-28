@@ -35,7 +35,7 @@ export function ReplayPanel(props: Props) {
   const { replay, timeline, playback, variantIndex, onVariantChange, aliasOf, error, loading, note } =
     props
   const { phase, started, done, playing } = playback
-  const totals: ReplayTotals = !started || !timeline ? ZERO : phase ? phase.totals : timeline.totals
+  const totals = shownTotals(timeline, playback)
   const changed = new Set(started && phase ? phase.changed : [])
   const event = replay && phase && started ? replay.events[phase.event] : null
   const ready = Boolean(replay && timeline) && !loading
@@ -136,27 +136,8 @@ export function ReplayPanel(props: Props) {
 
       {replay && (
         <>
-          <dl aria-label="Penghitung token" className="grid grid-cols-4 gap-1.5">
-            {COUNTERS.map(({ key, letter, label, term }) => (
-              <div
-                key={key}
-                data-changed={changed.has(key) || undefined}
-                className={cn(
-                  'rounded-lg border px-2 py-1.5 transition-colors',
-                  changed.has(key) ? 'border-accent bg-accent-soft' : 'border-line',
-                )}
-              >
-                <dt className="text-xs text-muted">
-                  <Term name={term}>{label}</Term>
-                </dt>
-                <dd data-testid={`counter-${key}`} className="text-lg font-semibold tabular-nums">
-                  <span className="mr-1 text-sm font-normal text-muted">{letter}</span>
-                  {formatInteger(totals[key])}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          <Formula totals={totals} changed={changed} final={done ? replay.fitness : null} />
+          <TokenCounters totals={totals} changed={changed} />
+          <FitnessFormula totals={totals} changed={changed} final={done ? replay.fitness : null} />
           {done ? (
             <p
               role="status"
@@ -190,7 +171,45 @@ export function ReplayPanel(props: Props) {
   )
 }
 
-function Formula({
+/** Penghitung p, c, m, r; yang baru berubah diberi warna aksen. */
+export function TokenCounters({
+  totals,
+  changed,
+}: {
+  totals: ReplayTotals
+  changed: Set<keyof ReplayTotals>
+}) {
+  return (
+    <dl aria-label="Penghitung token" className="grid grid-cols-4 gap-1.5">
+      {COUNTERS.map(({ key, letter, label, term }) => (
+        <div
+          key={key}
+          data-changed={changed.has(key) || undefined}
+          className={cn(
+            'rounded-lg border px-2 py-1.5 transition-colors',
+            changed.has(key) ? 'border-accent bg-accent-soft' : 'border-line',
+          )}
+        >
+          <dt className="text-xs text-muted">
+            <Term name={term}>{label}</Term>
+          </dt>
+          <dd data-testid={`counter-${key}`} className="text-lg font-semibold tabular-nums">
+            <span className="mr-1 text-sm font-normal text-muted">{letter}</span>
+            {formatInteger(totals[key])}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+/** Nilai p, c, m, r yang tampil di penghitung pada posisi animasi saat ini. */
+export function shownTotals(timeline: Timeline | null, playback: Playback): ReplayTotals {
+  if (!playback.started || !timeline) return ZERO
+  return playback.phase ? playback.phase.totals : timeline.totals
+}
+
+export function FitnessFormula({
   totals,
   changed,
   final,

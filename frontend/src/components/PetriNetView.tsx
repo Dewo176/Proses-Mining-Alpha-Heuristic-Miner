@@ -15,7 +15,8 @@ import type { Timeline } from '../features/replay/timeline'
 import { downloadBlob } from '../lib/download'
 import { formatDependency, formatInteger } from '../lib/format'
 import { readToken, useTheme } from '../lib/theme'
-import { createGraph, fit, fitOnResize, layOut, ZoomButtons } from './graphView'
+import { useCommand } from '../features/presentation/commands'
+import { createGraph, fit, fitOnResize, layOut, ZoomButtons, type ZoomSync } from './graphView'
 import { PetriNetLegend } from './PetriNetLegend'
 import { recolorFrequencies, toElements } from './petriNetElements'
 import {
@@ -47,6 +48,8 @@ interface Props {
   reveal?: Reveal | null
   /** Mematikan efek model tumbuh, dari tombol di kanvas kosong. */
   onShowFull?: () => void
+  /** Zoom yang sama dengan graf lain; tombol zoom-nya ada di luar kanvas. */
+  sync?: ZoomSync
 }
 
 /** Lama animasi model tumbuh, dalam milidetik. */
@@ -64,7 +67,7 @@ export interface ReplayView {
 }
 
 export function PetriNetView(props: Props) {
-  const { net, method, highlight, warnings, exportName, replay, onShowFull } = props
+  const { net, method, highlight, warnings, exportName, replay, onShowFull, sync } = props
   const reveal = props.reveal ?? null
   const containerRef = useRef<HTMLDivElement>(null)
   const cyRef = useRef<Core | null>(null)
@@ -87,15 +90,25 @@ export function PetriNetView(props: Props) {
     })
     cy.on('mouseover', '.place, edge', (event) => event.target.addClass('hovered'))
     cy.on('mouseout', '.place, edge', (event) => event.target.removeClass('hovered'))
-    const stopFitting = fitOnResize(cy)
+    const unsync = sync?.add(cy)
+    const stopFitting = fitOnResize(cy, () => (sync ? sync.fit() : fit(cy)))
     // Label digambar di kanvas; gambar ulang setelah font Inter selesai dimuat.
     document.fonts.ready.then(() => cyRef.current?.style().update())
     return () => {
       stopFitting()
+      unsync?.()
       cy.destroy()
       cyRef.current = null
     }
+    // Graf dibuat sekali; `sync` dari induk tidak berganti.
   }, [])
+
+  const refit = useCallback(() => {
+    const cy = cyRef.current
+    if (sync) sync.fit()
+    else if (cy) fit(cy)
+  }, [sync])
+  useCommand('fit', refit)
 
   useEffect(() => {
     const cy = cyRef.current
@@ -104,8 +117,8 @@ export function PetriNetView(props: Props) {
     cy.add(toElements(net, readToken('muted')))
     layOut(cy)
     hideCollidingLabels(cy)
-    fit(cy)
-  }, [net])
+    refit()
+  }, [net, refit])
 
   // Warna mengikuti tema dan metode. Gaya baru menghapus lengkungan arc dari
   // dagre, jadi layout dihitung lagi (hasilnya sama) tanpa mengubah zoom.
@@ -287,7 +300,7 @@ export function PetriNetView(props: Props) {
         <p className="rounded-md bg-surface/90 px-2 py-0.5 tabular-nums">{size}</p>
       </div>
       <div className="absolute top-3 left-3 flex gap-1.5">
-        <ZoomButtons graph={cyRef} />
+        {!sync && <ZoomButtons graph={cyRef} />}
         <Button size="sm" onClick={downloadPng}>
           <Download aria-hidden />
           Unduh PNG

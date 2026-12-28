@@ -10,7 +10,8 @@ interface Props {
   activeIndex: number
   onActiveIndexChange: (index: number) => void
   showAll: boolean
-  onShowAllChange: (showAll: boolean) => void
+  /** null: pilihan "Tampilkan semua langkah" tidak tersedia (mode presentasi). */
+  onShowAllChange: ((showAll: boolean) => void) | null
   /** Matikan efek petri net yang tumbuh mengikuti langkah. */
   fullModel: boolean
   onFullModelChange: (fullModel: boolean) => void
@@ -71,10 +72,12 @@ export function StepViewer({
               </Button>
             </>
           )}
-          <Button size="sm" variant="ghost" onClick={() => onShowAllChange(!showAll)}>
-            {showAll ? <List aria-hidden /> : <Rows3 aria-hidden />}
-            {showAll ? 'Tampilkan per langkah' : 'Tampilkan semua langkah'}
-          </Button>
+          {onShowAllChange && (
+            <Button size="sm" variant="ghost" onClick={() => onShowAllChange(!showAll)}>
+              {showAll ? <List aria-hidden /> : <Rows3 aria-hidden />}
+              {showAll ? 'Tampilkan per langkah' : 'Tampilkan semua langkah'}
+            </Button>
+          )}
         </div>
       </header>
 

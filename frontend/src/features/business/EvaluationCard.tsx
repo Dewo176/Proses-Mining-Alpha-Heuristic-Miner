@@ -1,13 +1,17 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { Trophy } from 'lucide-react'
 import { getEvaluation } from '../../api/client'
+import type { ReactNode } from 'react'
 import type { HeuristicSettings, ModelQuality } from '../../api/types'
 import { ErrorPanel } from '../../components/ErrorPanel'
 import { Term } from '../../components/Term'
 import { Badge } from '../../components/ui/badge'
 import { Skeleton } from '../../components/ui/skeleton'
 import { formatDecimal, formatPercent } from '../../lib/format'
+import { cn } from '../../lib/utils'
 import { describeSettings } from '../mining/ParameterPanel'
 import { AnalysisCard } from './AnalysisCard'
+import { bestScores, type Metric } from './bestScores'
 
 const TITLE = 'Perbandingan Alpha dan Heuristic'
 const NOTE =
@@ -52,10 +56,12 @@ export function EvaluationCard({ datasetId, settings }: Props) {
       </section>
     )
   }
-  const { models, conclusion } = evaluation.data
+  const { models, current_conclusion } = evaluation.data
   const changes = describeSettings(settings)
+  const best = bestScores(models)
   return (
-    <AnalysisCard title={TITLE} insight={conclusion} note={NOTE}>
+    // Kesimpulan membandingkan Alpha dengan Heuristic yang sedang tampil di layar.
+    <AnalysisCard title={TITLE} insight={current_conclusion} note={NOTE}>
       <p className="flex flex-wrap items-center gap-3">
         <Badge className="text-sm">dihitung dengan pm4py</Badge>
         <span className="text-muted">Parameter di slider: {changes.join(', ') || 'semua masih default'}</span>
@@ -81,17 +87,51 @@ export function EvaluationCard({ datasetId, settings }: Props) {
             </tr>
           </thead>
           <tbody>
-            {models.map((model) => (
-              <ModelRow key={model.name} model={model} />
+            {models.map((model, index) => (
+              <ModelRow
+                key={model.name}
+                model={model}
+                isBest={(metric) => best[metric].has(index)}
+              />
             ))}
           </tbody>
         </table>
       </div>
+      <p className="flex items-center gap-1.5 text-sm text-muted">
+        <BestMark />
+        Nilai terbaik di setiap kolom. Tidak ada tanda bila semua model sama.
+      </p>
     </AnalysisCard>
   )
 }
 
-function ModelRow({ model }: { model: ModelQuality }) {
+/** Tanda nilai terbaik; berupa ikon, bukan warna saja. */
+function BestMark() {
+  return <Trophy aria-hidden className="size-3.5 shrink-0 text-success-ink" />
+}
+
+/** Sel nilai terbaik diberi latar hijau dan ikon piala. */
+function Best({ on, children }: { on: boolean; children: ReactNode }) {
+  return (
+    <span
+      data-best={on || undefined}
+      className={cn(
+        'inline-flex items-center justify-end gap-1.5 rounded-md px-1.5 py-0.5',
+        on && 'bg-success-soft font-semibold text-success-ink',
+      )}
+    >
+      {on && <BestMark />}
+      {children}
+    </span>
+  )
+}
+
+interface RowProps {
+  model: ModelQuality
+  isBest: (metric: Metric) => boolean
+}
+
+function ModelRow({ model, isBest }: RowProps) {
   const method = model.name.startsWith('Alpha') ? 'alpha' : 'heuristic'
   return (
     <tr>
@@ -108,21 +148,30 @@ function ModelRow({ model }: { model: ModelQuality }) {
         {model.note && <span className="block text-sm text-muted">{model.note}</span>}
       </td>
       <td>
-        <Score value={model.fitness} method={method} />
+        <Best on={isBest('fitness')}>
+          <Score value={model.fitness} method={method} />
+        </Best>
       </td>
       <td>
-        {model.fitting_cases === null ? '–' : formatPercent(model.fitting_cases)}
+        <Best on={isBest('fitting_cases')}>
+          {model.fitting_cases === null ? '–' : formatPercent(model.fitting_cases)}
+        </Best>
       </td>
       <td>
-        <Score value={model.precision} method={method} />
+        <Best on={isBest('precision')}>
+          <Score value={model.precision} method={method} />
+        </Best>
       </td>
       <td className="whitespace-nowrap">
         {model.sound === null ? (
           '–'
         ) : (
-          <Badge tone={model.sound ? 'success' : 'danger'} className="text-sm">
-            {model.sound ? '✓ Ya' : '✗ Tidak'}
-          </Badge>
+          <span data-best={isBest('sound') || undefined} className="inline-flex items-center gap-1.5">
+            {isBest('sound') && <BestMark />}
+            <Badge tone={model.sound ? 'success' : 'danger'} className="text-sm">
+              {model.sound ? '✓ Ya' : '✗ Tidak'}
+            </Badge>
+          </span>
         )}
       </td>
     </tr>

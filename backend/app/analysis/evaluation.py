@@ -34,7 +34,10 @@ class ModelQuality(BaseModel):
 
 class Evaluation(BaseModel):
     models: list[ModelQuality]
-    conclusion: str
+    conclusion: str  # Alpha dibandingkan dengan Heuristic default
+    # Alpha dibandingkan dengan Heuristic berparameter slider; sama dengan
+    # `conclusion` selama slider masih default.
+    current_conclusion: str
 
 
 def evaluate_model(name: str, petri_net: PetriNet, log: EventLog) -> ModelQuality:
